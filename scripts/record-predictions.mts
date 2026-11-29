@@ -568,7 +568,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
       existing.finalizedAt=existing.lockedAt
       existing.finalAt=existing.finalAt??existing.lockedAt
       existing.analysisStatus='final'
-      ensureFinalSnapshot(existing)
+      if(!forcedOfficialReview) ensureFinalSnapshot(existing)
       added++
     } else if(tipoff<=now.getTime()){
       existing.stage='official'
