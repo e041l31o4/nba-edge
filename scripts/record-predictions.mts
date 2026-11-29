@@ -3,10 +3,12 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { analyzeMatch, coverProbability, totalProbability, decimalExpectedValue, type TeamFormData, type InjuryData, type TeamMetricsData, type ProbabilityCalibrator, type MarketErrorCalibration } from '../src/model'
 
 type MarketPick = { side:string; teamSide?:'home'|'away'; line:number; price?:number; probability?:number; ev?:number; result?:'win'|'loss'|'push'|'ungraded' }
-type Row = { gameId:string; date:string; home:string; away:string; homeWin:number; awayWin:number; projectedMargin:number; projectedTotal:number; moneylineLean?:MarketPick; moneylinePick?:MarketPick; spreadLean?:MarketPick; totalLean?:MarketPick; spreadPick?:MarketPick; totalPick?:MarketPick; latestMarketReview?:{moneylinePick?:MarketPick;spreadPick?:MarketPick;totalPick?:MarketPick;updatedAt:string}; marketChangeHistory?:Array<{at:string;market:'moneyline'|'spread'|'total';from?:MarketPick;to?:MarketPick;reason:string}>; analysisChangeHistory?:Array<{at:string;changedFields:string[];from:Record<string,unknown>;to:Record<string,unknown>;reason:string}>; paceAdjustment?:number; totalTrend?:number|null; totalStdDev?:number; homeInjuryImpact?:number; awayInjuryImpact?:number; injuryRisk?:string; modelVersion?:string; stage?:'draft'|'official'; analysisStatus?:'draft'|'preliminary'|'final'; preliminaryAt?:string; finalAt?:string; openingSnapshot?:Record<string,unknown>; finalSnapshot?:Record<string,unknown>; capturedAt:string; lockedAt?:string; actualHome?:number; actualAway?:number; settledAt?:string; recoverySource?:string }
+type Row = { gameId:string; date:string; home:string; away:string; homeWin:number; awayWin:number; projectedMargin:number; projectedTotal:number; moneylineLean?:MarketPick; moneylinePick?:MarketPick; spreadLean?:MarketPick; totalLean?:MarketPick; spreadPick?:MarketPick; totalPick?:MarketPick; latestMarketReview?:{moneylinePick?:MarketPick;spreadPick?:MarketPick;totalPick?:MarketPick;updatedAt:string}; marketChangeHistory?:Array<{at:string;market:'moneyline'|'spread'|'total';from?:MarketPick;to?:MarketPick;reason:string}>; analysisChangeHistory?:Array<{at:string;changedFields:string[];from:Record<string,unknown>;to:Record<string,unknown>;reason:string}>; paceAdjustment?:number; totalTrend?:number|null; totalStdDev?:number; homeInjuryImpact?:number; awayInjuryImpact?:number; injuryRisk?:string; modelVersion?:string; stage?:'draft'|'official'; analysisStatus?:'draft'|'preliminary'|'final'; preliminaryAt?:string; finalAt?:string; openingSnapshot?:Record<string,unknown>; finalSnapshot?:Record<string,unknown>; capturedAt:string; lockedAt?:string; actualHome?:number; actualAway?:number; settledAt?:string; recoverySource?:string; revisionHistory?:Array<{at:string;requestTag:string;reason:string;previousSnapshot:Record<string,unknown>}> }
 const base = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'
 const readJson = async <T>(path:string):Promise<T|null> => { try { return JSON.parse(await readFile(path,'utf8')) as T } catch { return null } }
 const now = new Date()
+const forceReviewDate = process.env.NBA_EDGE_FORCE_REVIEW_DATE ?? ''
+const forceReviewTag = process.env.NBA_EDGE_FORCE_REVIEW_TAG ?? ''
 const tw = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(now)
 const twNoDash = tw.replace(/-/g,'')
 const taiwanDateKey=(value:string|Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value))
@@ -461,6 +463,8 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   if (!h || !a || !event.id) continue
   if(String(event.shortName??'').includes('@')) console.log('NBA_EDGE_HOME_AWAY_CHECK:',JSON.stringify({matchup:event.shortName,home:h.team?.abbreviation,away:a.team?.abbreviation,source:homeAwaySource}))
   const id=String(event.id), existing=byId.get(id)
+  const forcedOfficialReview=!!existing && existing.stage==='official' && !existing.settledAt && !!forceReviewDate && !!forceReviewTag && taiwanDateKey(event.date)===forceReviewDate && !(existing.revisionHistory??[]).some(item=>item.requestTag===forceReviewTag)
+  const priorOfficialSnapshot=forcedOfficialReview ? JSON.parse(JSON.stringify(existing.finalSnapshot??freezePredictionSnapshot(existing))) as Record<string,unknown> : undefined
   const status=String(event.status?.type?.name ?? event.status?.name ?? '').toLowerCase()
   const statusState=String(event.status?.type?.state ?? event.status?.state ?? '').toLowerCase()
   const tipoff=new Date(event.date).getTime()
@@ -490,7 +494,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
     }
     continue
   }
-  if (existing && existing.stage==='official') continue
+  if (existing && existing.stage==='official' && !forcedOfficialReview) continue
   // Missing odds must not block independent score and win forecasts.
   // Market picks are refreshed only when this run explicitly confirms fresh odds.
   if (!canGeneratePredictions) continue
@@ -510,8 +514,8 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
     added++
     continue
   }
-  if (existing?.stage==='draft') {
-    if (existing.recoverySource) continue
+  if (existing?.stage==='draft' || forcedOfficialReview) {
+    if (existing.recoverySource && !forcedOfficialReview) continue
     const game={date:event.date,home:{id:String(h.team?.id??''),abbreviation:String(h.team?.abbreviation??'—')},away:{id:String(a.team?.id??''),abbreviation:String(a.team?.abbreviation??'—')}}
     const rolling=analyzeMatch(game,form,injuries,calibrator,teamMetrics)
     if (rolling.available) {
@@ -551,6 +555,12 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
        if(existing.stage==='draft' && existing.analysisStatus!=='preliminary') existing.analysisStatus='preliminary'
       existing.modelVersion='recent-form-elo-v2.4-market-residual-calibration-qualified-picks'
       existing.refreshedAt=now.toISOString(); refreshed++
+      if(forcedOfficialReview){
+        existing.revisionHistory=[...(existing.revisionHistory??[]),{at:now.toISOString(),requestTag:forceReviewTag,reason:'依使用者明確要求，針對明日賽事於原 21:00 封存後執行一次完整重檢；保留原封存快照供追溯',previousSnapshot:priorOfficialSnapshot??{}}].slice(-20)
+        existing.finalSnapshot={homeWin:rolling.homeWin,awayWin:rolling.awayWin,projectedMargin:rolling.projectedMargin,projectedTotal:rolling.projectedTotal,moneylineLean:reviewedMarkets.moneylineLean??null,moneylinePick:reviewedMarkets.moneylinePick??null,spreadLean:reviewedMarkets.spreadLean??null,totalLean:reviewedMarkets.totalLean??null,spreadPick:reviewedMarkets.spreadPick??null,totalPick:reviewedMarkets.totalPick??null,paceAdjustment:rolling.paceAdjustment??null,totalTrend:rolling.totalTrend??null,totalStdDev:rolling.totalStdDev??null,homeInjuryImpact:rolling.homeInjuryImpact??null,awayInjuryImpact:rolling.awayInjuryImpact??null,injuryRisk:rolling.injuryRisk??null,confirmedAt:now.toISOString()}
+        existing.stage='official'; existing.analysisStatus='final'; existing.finalAt=now.toISOString(); existing.finalizedAt=now.toISOString()
+        console.log('NBA_EDGE_FORCED_OFFICIAL_REVIEW:',JSON.stringify({date:forceReviewDate,gameId:id,home:existing.home,away:existing.away,requestTag:forceReviewTag,previousSnapshotPreserved:true}))
+      }
     }
     if(isFinalReviewReached(event.date)){
       existing.stage='official'
