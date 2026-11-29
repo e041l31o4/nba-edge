@@ -34,10 +34,11 @@ function applyRequestedMarketRepairs(games:Game[],records:PredictionRecord[]):Pr
   }
   // Recover a missing current spread from the immutable admin edit audit trail first.
   // admin_save_prediction stores before/after spreadPick values in analysisChangeHistory.
+  const finalSpreadExplicitlyCleared=!!record.finalSnapshot && Object.prototype.hasOwnProperty.call(record.finalSnapshot,'spreadPick') && record.finalSnapshot.spreadPick==null
   const history=[...(record.analysisChangeHistory??[])].reverse()
-  const historyPick=history.flatMap(entry=>[entry.to?.spreadPick,entry.from?.spreadPick]).find(isSpreadPick)
-  const snapshotPick=[record.finalSnapshot?.spreadPick,record.openingSnapshot?.spreadPick].find(isSpreadPick)
-  const recoveredSpread=record.spreadPick??snapshotPick??historyPick??record.spreadLean
+  const historyPick=finalSpreadExplicitlyCleared?undefined:history.flatMap(entry=>[entry.to?.spreadPick,entry.from?.spreadPick]).find(isSpreadPick)
+  const snapshotPick=finalSpreadExplicitlyCleared?undefined:[record.finalSnapshot?.spreadPick,record.openingSnapshot?.spreadPick].find(isSpreadPick)
+  const recoveredSpread=finalSpreadExplicitlyCleared?undefined:record.spreadPick??snapshotPick??historyPick??record.spreadLean
   let restored:PredictionRecord={...record,
    ...(recoveredSpread?{spreadPick:{...recoveredSpread}}:{}),
    ...(!record.spreadLean&&recoveredSpread?{spreadLean:{...recoveredSpread}}:{})
