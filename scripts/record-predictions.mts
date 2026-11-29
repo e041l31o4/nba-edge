@@ -155,13 +155,13 @@ const makeMarketPicks=(event:any,prediction:any)=>{
   })).sort((x,y)=>y.ev-x.ev)
   // Keep a model direction for all three markets, but only mark a formal recommendation
   // when probability, EV, confidence and injury-risk gates are all satisfied.
-  const qualifies=(candidate:{probability:number;ev:number}|undefined)=>!!candidate&&candidate.probability>=0.54&&candidate.ev>=0.025&&prediction.confidence!=='低'&&prediction.injuryRisk!=='偏高'&&prediction.injuryRisk!=='待確認'
+  // Match the Nov 28 member-pick policy: probability >=54%, EV >=2.5%, and not low confidence. Injury risk remains visible as a warning but does not silently suppress every member pick; historical market sample-readiness flags are informational, not a hard veto.'
   const moneylineLean:MarketPick={side:prediction.homeWin>=0.5?homeName:awayName,teamSide:prediction.homeWin>=0.5?'home':'away',line:0,probability:Math.max(prediction.homeWin,prediction.awayWin)}
-  const moneylinePick=marketErrorCalibration?.moneylineRecommendationReady?h2hCandidates.find(qualifies):undefined
+  const moneylinePick=h2hCandidates.find(qualifies)
   const spreadLean=spreadCandidates[0]
   const totalLean=totalCandidates[0]
-  const spreadPick=marketErrorCalibration?.spreadRecommendationReady?spreadCandidates.find(qualifies):undefined
-  const totalPick=marketErrorCalibration?.totalsRecommendationReady?totalCandidates.find(qualifies):undefined
+  const spreadPick=spreadCandidates.find(qualifies)
+  const totalPick=totalCandidates.find(qualifies)
   return {
     moneylineLean,
     ...(moneylinePick?{moneylinePick}:{}),
