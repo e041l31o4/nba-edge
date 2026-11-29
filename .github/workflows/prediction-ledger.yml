@@ -56,10 +56,6 @@ jobs:
       - name: Verify daily final report grading logic
         run: npx --yes tsx scripts/test-daily-settlement.mts
       - name: Capture pregame predictions and settle final scores
-        env:
-          NBA_EDGE_FORCE_REVIEW_DATE: '2026-11-30'
-          NBA_EDGE_FORCE_REVIEW_TAG: 'user-request-2026-11-29-complete-recheck-v3'
-          NBA_EDGE_ODDS_REFRESH_SUCCESS: 'true'
         run: npx --yes tsx scripts/record-predictions.mts
       - name: Freeze official football competition predictions after 21:00 Taiwan time
         env:
