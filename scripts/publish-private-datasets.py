@@ -1,6 +1,7 @@
 import json
 import os
 import pathlib
+import urllib.error
 import urllib.request
 
 base = os.environ.get("SUPABASE_URL", "").rstrip("/")
@@ -21,8 +22,8 @@ mapping = {
     "prediction-ledger": "prediction-ledger.json",
 }
 
-rows = []
 only_keys = {key.strip() for key in os.environ.get("DATASET_KEYS", "").split(",") if key.strip()}
+rows = []
 for key, filename in mapping.items():
     if only_keys and key not in only_keys:
         continue
@@ -40,20 +41,32 @@ for key, filename in mapping.items():
 if not rows:
     raise SystemExit("No datasets found to publish")
 
+# Publish one dataset per request. The previous bulk upsert sent the large
+# prediction ledger and odds history in the same transaction and repeatedly
+# hit the database statement timeout. Small independent upserts reduce lock
+# duration and identify the exact dataset if a publish fails.
 url = base + "/rest/v1/member_datasets?on_conflict=dataset_key"
-body = json.dumps(rows, ensure_ascii=False).encode("utf-8")
-request = urllib.request.Request(
-    url,
-    data=body,
-    method="POST",
-    headers={
-        "apikey": service_key,
-        "Authorization": "Bearer " + service_key,
-        "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates,return=minimal",
-    },
-)
-with urllib.request.urlopen(request, timeout=45) as response:
-    if response.status not in (200, 201, 204):
-        raise SystemExit(f"Supabase publish failed: HTTP {response.status}")
-print("Published private datasets: " + ", ".join(row["dataset_key"] for row in rows))
+headers = {
+    "apikey": service_key,
+    "Authorization": "Bearer " + service_key,
+    "Content-Type": "application/json",
+    "Prefer": "resolution=merge-duplicates,return=minimal",
+}
+
+published = []
+for row in rows:
+    body = json.dumps([row], ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(url, data=body, method="POST", headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            if response.status not in (200, 201, 204):
+                raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: HTTP {response.status}")
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", errors="replace")[:2000]
+        raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: HTTP {error.code}: {detail}") from error
+    except Exception as error:
+        raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: {type(error).__name__}: {error}") from error
+    published.append(row["dataset_key"])
+    print(f"Published dataset: {row['dataset_key']}")
+
+print("Published private datasets: " + ", ".join(published))
