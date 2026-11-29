@@ -514,7 +514,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
     added++
     continue
   }
-  if (existing?.stage==='draft' || forcedOfficialReview) {
+  if (existing && (existing.stage==='draft' || forcedOfficialReview)) {
     if (existing.recoverySource && !forcedOfficialReview) continue
     const game={date:event.date,home:{id:String(h.team?.id??''),abbreviation:String(h.team?.abbreviation??'—')},away:{id:String(a.team?.id??''),abbreviation:String(a.team?.abbreviation??'—')}}
     const rolling=analyzeMatch(game,form,injuries,calibrator,teamMetrics)
