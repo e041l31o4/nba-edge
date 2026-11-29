@@ -158,7 +158,7 @@ jobs:
           NBA_EDGE_ODDS_REFRESH_SUCCESS: ${{ steps.playsport_refresh.outcome == 'success' }}
           NBA_EDGE_ANALYSIS_REFRESH_SUCCESS: ${{ steps.analysis_refresh.outcome == 'success' }}
           NBA_EDGE_FORCE_REVIEW_DATE: '2026-11-30'
-          NBA_EDGE_FORCE_REVIEW_TAG: 'user-request-2026-11-29-full-review-v2'
+          NBA_EDGE_FORCE_REVIEW_TAG: 'user-request-2026-11-29-full-review-v3'
         run: npx --yes tsx scripts/record-predictions.mts
       - name: Diagnose every totals market against the independent model
         continue-on-error: true

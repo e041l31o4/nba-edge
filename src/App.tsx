@@ -499,7 +499,7 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
  const settlementClass=(result?:string)=>result==='win'?'pick-correct':result==='loss'?'pick-wrong':''
  // Card recommendations only use the Taiwan Sports Lottery market feed, never international odds.
  const lotteryGame=odds?.source?.toLowerCase().includes('taiwan sports lottery')
-  ? odds.games.find(x=>x.home_team.toLowerCase()===game.home.name.toLowerCase()&&x.away_team.toLowerCase()===game.away.name.toLowerCase())
+  ? odds.games.find(x=>x.home_team.toLowerCase()===game.home.name.toLowerCase()&&x.away_team.toLowerCase()===game.away.name.toLowerCase()&&Number.isFinite(Date.parse(x.commence_time))&&Math.abs(Date.parse(x.commence_time)-Date.parse(game.date))<60_000)
   : undefined
  const lotteryBooks=lotteryGame?.bookmakers??[]
  const cardSpread=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='spreads').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,point:o.point,price:o.price}))))

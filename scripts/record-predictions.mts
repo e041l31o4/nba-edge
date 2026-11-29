@@ -30,7 +30,7 @@ const [form, injuries, teamMetrics, backtest, previousPayload, oddsPayload] = aw
   readJson<TeamMetricsData>('public/data/team-metrics.json'),
   readJson<{currentSeason?:{calibrator?:ProbabilityCalibrator|null;marketErrorCalibration?:MarketErrorCalibration|null};seasonResults?:{calibrator?:ProbabilityCalibrator|null;candidateV2Calibrator?:ProbabilityCalibrator|null}[]}>('public/data/backtest.json'),
   readJson<{records:Row[];footballRecords?:Record<string,unknown>[]}>('public/data/prediction-ledger.json'),
-  readJson<{games:Array<{home_team:string;away_team:string;bookmakers?:{title:string;markets:{key:string;outcomes:{name:string;point?:number;price:number}[]}[]}[]}>}>('public/data/odds.json')
+  readJson<{games:Array<{home_team:string;away_team:string;commence_time:string;bookmakers?:{title:string;markets:{key:string;outcomes:{name:string;point?:number;price:number}[]}[]}[]}>}>('public/data/odds.json')
 ])
 const oddsRefreshSucceeded = process.env.NBA_EDGE_ODDS_REFRESH_SUCCESS === 'true'
 const analysisRefreshSucceeded = process.env.NBA_EDGE_ANALYSIS_REFRESH_SUCCESS !== 'false'
@@ -127,7 +127,8 @@ const makeMarketPicks=(event:any,prediction:any)=>{
   const {home:h,away:a}=getHomeAway(event)
   const homeName=String(h?.team?.name??h?.team?.displayName??'').toLowerCase()
   const awayName=String(a?.team?.name??a?.team?.displayName??'').toLowerCase()
-  const oddsGame=oddsPayload?.games?.find(g=>g.home_team.toLowerCase()===homeName&&g.away_team.toLowerCase()===awayName)
+  const eventStart=Date.parse(String(event.date??''))
+  const oddsGame=oddsPayload?.games?.find(g=>g.home_team.toLowerCase()===homeName&&g.away_team.toLowerCase()===awayName&&Number.isFinite(Date.parse(g.commence_time))&&Math.abs(Date.parse(g.commence_time)-eventStart)<60_000)
   // Only use the Taiwan Sports Lottery "運彩盤" market; never mix foreign books.
   const books=oddsRefreshSucceeded?(oddsGame?.bookmakers??[]).filter(b=>b.title==='台灣運彩（玩運彩「運彩盤」欄位；第三方資料呈現）'):[]
   const matches=(name:string,target:string)=>{const n=name.toLowerCase().replace(/[^a-z]/g,''),t=target.toLowerCase().replace(/[^a-z]/g,'');return n===t||n.includes(t)||t.includes(n)}

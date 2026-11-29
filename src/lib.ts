@@ -26,7 +26,8 @@ export async function getOdds(): Promise<OddsRecord | null> {
   try { const data = await loadDataset<OddsRecord>('odds', 'odds.json'); return data && Array.isArray(data.games) && data.games.length > 0 ? data : null } catch { return null }
 }
 export function marketFor(game: Game, odds: OddsRecord | null) {
-  const found = odds?.games.find(g => g.home_team.toLowerCase() === game.home.name.toLowerCase() && g.away_team.toLowerCase() === game.away.name.toLowerCase())
+  const gameStart=Date.parse(game.date)
+  const found = odds?.games.find(g => g.home_team.toLowerCase() === game.home.name.toLowerCase() && g.away_team.toLowerCase() === game.away.name.toLowerCase() && Number.isFinite(Date.parse(g.commence_time)) && Math.abs(Date.parse(g.commence_time)-gameStart)<60_000)
   if (!found) return null
   const books = (found.bookmakers ?? []).filter(b => b.title.includes('玩運彩「運彩盤」欄位'))
   const spread = books.flatMap(b => b.markets.filter(m => m.key === 'spreads').flatMap(m => m.outcomes.map(o => ({ book: b.title, name: o.name, point: o.point, price: o.price }))))
