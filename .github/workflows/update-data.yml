@@ -1,4 +1,5 @@
 name: Refresh Taiwan Sports Lottery NBA odds
+# One-time audited re-review request for the 2026-11-30 Taiwan slate.
 # Verify private Supabase dataset publishing after secret normalization.
 on:
   push:
