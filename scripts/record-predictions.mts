@@ -1,4 +1,4 @@
-// Trigger a fresh verified scoreboard settlement pass.
+// Trigger a fresh verified NBA EDGE pregame prediction, Taiwan-odds, and settlement refresh.
 import { readFile, writeFile } from 'node:fs/promises'
 import { analyzeMatch, coverProbability, totalProbability, decimalExpectedValue, type TeamFormData, type InjuryData, type TeamMetricsData, type ProbabilityCalibrator, type MarketErrorCalibration } from '../src/model'
 
