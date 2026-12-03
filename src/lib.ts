@@ -8,20 +8,18 @@ const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'
 export function taiwanDate(d = new Date()) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d).replace(/-/g, '') }
 export function dateLabel(d: string) { return new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', weekday: 'short' }).format(new Date(d)) }
 export async function getScoreboard(date: string): Promise<Game[]> {
-  // ESPN scoreboard dates are keyed to the US game date; Taiwan is normally one calendar day ahead.
-  const taiwanDay = new Date(date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)+'T12:00:00+08:00')
-  taiwanDay.setDate(taiwanDay.getDate() - 1)
-  const usDate = taiwanDay.toISOString().slice(0,10).replace(/-/g, '')
-  const res = await fetch(`${ESPN}/scoreboard?dates=${usDate}`)
-  if (!res.ok) throw new Error('賽程來源暫時無法連線')
-  const json = await res.json()
-  return (json.events ?? []).map((e: any) => {
-    const comp = e.competitions?.[0], competitors = comp?.competitors ?? []
-    const home = competitors.find((x: any) => x.homeAway === 'home'), away = competitors.find((x: any) => x.homeAway === 'away')
-    const team = (x: any): Team => ({ id: x?.team?.id ?? '', name: x?.team?.name ?? '資料待更新', displayName: x?.team?.displayName ?? x?.team?.name ?? '—', abbreviation: x?.team?.abbreviation ?? '—', logo: x?.team?.logo, score: x?.score })
-    return { id: e.id, date: e.date, name: e.name, shortName: e.shortName, status: e.status?.type?.name ?? '', detail: e.status?.type?.shortDetail ?? '', home: team(home), away: team(away), venue: comp?.venue?.fullName }
+  // Route schedule requests through Supabase Edge Functions so member browsers do
+  // not depend on direct cross-origin access to ESPN.
+  const { supabase } = await import('./lib/supabase')
+  if (!supabase) throw new Error('賽程服務尚未設定，請稍後再試')
+  const { data, error } = await supabase.functions.invoke<{ games: Game[] }>('nba-scoreboard', {
+    body: { date },
   })
+  if (error) throw new Error('賽程服務暫時無法連線，請稍後重新整理')
+  if (!data || !Array.isArray(data.games)) throw new Error('賽程服務回傳資料格式錯誤')
+  return data.games
 }
+
 export async function getOdds(): Promise<OddsRecord | null> {
   try { const data = await loadDataset<OddsRecord>('odds', 'odds.json'); return data && Array.isArray(data.games) && data.games.length > 0 ? data : null } catch { return null }
 }
