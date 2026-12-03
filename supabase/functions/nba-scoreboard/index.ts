@@ -24,7 +24,7 @@ Deno.serve(async (req: Request) => {
     const taiwanDay = new Date(Date.UTC(y, m, d, 4, 0, 0));
     taiwanDay.setUTCDate(taiwanDay.getUTCDate() - 1);
     const usDate = taiwanDay.toISOString().slice(0, 10).replace(/-/g, "");
-    const upstream = await fetch(\`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=\${usDate}\`, {
+    const upstream = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${usDate}`, {
       headers: { "Accept": "application/json", "User-Agent": "NBA-EDGE/1.0" },
       signal: AbortSignal.timeout(10000),
     });
