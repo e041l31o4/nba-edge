@@ -158,6 +158,8 @@ function addTaiwanDays(date: string, days: number) { const d = new Date(date.sli
 function App() {
   const [date, setDate] = useState(taiwanDate())
   const loadRequest = useRef(0)
+  const hasVerifiedAccess = useRef(false)
+  const verifiedAccessUserId = useRef<string | null>(null)
   const [games, setGames] = useState<Game[]>([])
   const [odds, setOdds] = useState<OddsRecord | null>(null)
   const [oddsHistory, setOddsHistory] = useState<OddsSnapshot[]>([])
@@ -184,7 +186,9 @@ function App() {
     if (!silent) setLoading(true)
     setError('')
     try {
-      const [g, o, oh, tf, inj, roster, metrics, bt] = await Promise.all([
+      // Load each source independently. A transient odds or scoreboard failure must
+      // not discard other successful data or blank the last known-good screen.
+      const results = await Promise.allSettled([
         getScoreboard(date), getOdds(),
         loadDataset<OddsSnapshot[]>('odds-history', 'odds-history.jsonl').catch(()=>[]),
         loadDataset<TeamFormData>('team-form', 'team-form.json').catch(()=>null),
@@ -194,8 +198,20 @@ function App() {
         loadDataset<BacktestData>('backtest', 'backtest.json').catch(()=>null)
       ])
       if (requestId !== loadRequest.current) return
-      setGames(g); setOdds(o); setOddsHistory(Array.isArray(oh)?oh:[]); setTeamForm(tf); setInjuryData(inj); setRosterData(roster); setTeamMetrics(metrics); setBacktest(bt)
+      const [g, o, oh, tf, inj, roster, metrics, bt] = results
+      const failures: string[] = []
+      if (g.status === 'fulfilled') setGames(g.value)
+      else failures.push('賽程')
+      if (o.status === 'fulfilled') setOdds(o.value)
+      else failures.push('盤口')
+      if (oh.status === 'fulfilled') setOddsHistory(Array.isArray(oh.value)?oh.value:[])
+      if (tf.status === 'fulfilled') setTeamForm(tf.value)
+      if (inj.status === 'fulfilled') setInjuryData(inj.value)
+      if (roster.status === 'fulfilled') setRosterData(roster.value)
+      if (metrics.status === 'fulfilled') setTeamMetrics(metrics.value)
+      if (bt.status === 'fulfilled') setBacktest(bt.value)
       setUpdated(new Date().toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit' }))
+      if (failures.length) setError(failures.join('、')+'資料暫時讀取失敗，已保留上次成功資料；可稍後重試。')
     } catch (e) {
       if (requestId === loadRequest.current) setError(e instanceof Error ? e.message : '讀取失敗')
     } finally {
@@ -207,19 +223,34 @@ function App() {
   useEffect(() => {
     let alive = true
     const refreshAccess = async () => {
+      let attemptedUserId: string | null | undefined
       if (!supabase) { if (alive) { setFootballMembersEnabled(false); setAccessReady(true) } return }
       try {
         const { data: { session }, error: sessionError } = await supabase.auth.getSession()
         if (sessionError) throw sessionError
+        attemptedUserId = session?.user.id ?? null
         let nextAdmin = false
         let nextMember = false
         if (session) {
-          const [{ data: profile, error: profileError }, { data: active, error: membershipError }] = await Promise.all([
-            supabase.from('profiles').select('role').eq('id', session.user.id).maybeSingle(),
-            supabase.rpc('has_active_membership')
-          ])
-          if (profileError) throw profileError
-          if (membershipError) throw membershipError
+          // Retry a transient profile/membership read once before treating access as unavailable.
+          let profile: { role?: string } | null = null
+          let active: boolean | null = false
+          let lastError: unknown = null
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const [profileResult, membershipResult] = await Promise.all([
+              supabase.from('profiles').select('role').eq('id', session.user.id).maybeSingle(),
+              supabase.rpc('has_active_membership')
+            ])
+            if (!profileResult.error && !membershipResult.error) {
+              profile = profileResult.data
+              active = membershipResult.data
+              lastError = null
+              break
+            }
+            lastError = profileResult.error ?? membershipResult.error
+            if (attempt === 0) await new Promise(resolve => window.setTimeout(resolve, 500))
+          }
+          if (lastError) throw lastError
           nextAdmin = profile?.role === 'admin'
           nextMember = Boolean(active) || nextAdmin
         }
@@ -233,21 +264,41 @@ function App() {
             console.warn('Football member access is closed until the access-control SQL is installed:', footballAccessError)
           }
         }
-        const gameDate = date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)
-        const { data: access, error: accessError } = await supabase.from('public_game_access_by_date').select('game_ids').eq('game_date', gameDate).maybeSingle()
-        if (accessError) throw accessError
+        // Public-game permissions are only needed for guests. A failure in this
+        // separate lookup must never revoke an already verified paid-member session.
+        let nextPublicGameIds = publicGameIds
+        if (!nextMember && !nextAdmin) {
+          const gameDate = date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)
+          try {
+            const { data: access, error: accessError } = await supabase.from('public_game_access_by_date').select('game_ids').eq('game_date', gameDate).maybeSingle()
+            if (accessError) throw accessError
+            nextPublicGameIds = Array.isArray(access?.game_ids) ? access.game_ids : []
+          } catch (publicAccessError) {
+            console.warn('NBA EDGE public-game access refresh failed; keeping last successful public list:', publicAccessError)
+          }
+        } else {
+          nextPublicGameIds = []
+        }
         if (alive) {
+          hasVerifiedAccess.current = true
+          verifiedAccessUserId.current = attemptedUserId ?? null
           setIsAdmin(nextAdmin); setMembershipActive(nextMember); setFootballMembersEnabled(footballOpen)
-          setPublicGameIds(Array.isArray(access?.game_ids) ? access.game_ids : [])
+          setPublicGameIds(nextPublicGameIds)
           setAccessReady(true)
         }
       } catch (e) {
         console.warn('NBA EDGE access refresh failed:', e)
         if (alive) {
-          // Fail closed: never infer paid access when membership checks fail.
-          setIsAdmin(false); setMembershipActive(false); setFootballMembersEnabled(false); setPublicGameIds([])
+          // Never infer or grant access when the identity/membership check itself fails.
+          // Keep any already verified state rather than briefly blanking an active session.
+          const samePreviouslyVerifiedUser = attemptedUserId !== undefined && hasVerifiedAccess.current && attemptedUserId === verifiedAccessUserId.current
+          if (!samePreviouslyVerifiedUser) {
+            hasVerifiedAccess.current = false
+            verifiedAccessUserId.current = null
+            setIsAdmin(false); setMembershipActive(false); setFootballMembersEnabled(false); setPublicGameIds([])
+          }
           setAccessReady(true)
-          setError('會員／公開賽事權限資料讀取失敗，已暫停會員內容顯示；請重新整理或稍後再試。')
+          setError('會員權限資料暫時讀取失敗；已保留先前可用狀態，請稍後重試。')
         }
       }
     }
@@ -330,7 +381,7 @@ function App() {
     refreshLedger()
     // The settlement workflow runs every five minutes; refresh the private ledger
     // automatically so the final daily report appears without a manual reload.
-    const timer = window.setInterval(refreshLedger, 60 * 1000)
+    const timer = window.setInterval(refreshLedger, 5 * 60 * 1000)
     return () => { active = false; window.clearInterval(timer) }
   }, [date, membershipActive])
   const displayPredictionRecords = useMemo(()=>applyRequestedMarketRepairs(games,predictionRecords),[games,predictionRecords])
@@ -350,7 +401,7 @@ function App() {
    const anyPublishedForDate = games.some(g => hasPublishedAnalysis(displayPredictionRecords.find(p => p.gameId === g.id)))
    const releaseReached = date <= taiwanDate() || (date <= latestMemberDate && anyPublishedForDate)
    const canViewSelectedDate = canSeeAll && (isAdmin || releaseReached)
-   const visibleGames = isAdmin ? games : membershipActive && canViewSelectedDate ? games.filter(g => hasPublishedAnalysis(predictionRecords.find(p => p.gameId === g.id))) : membershipActive ? [] : games.filter(g => publicGameIds.includes(g.id))
+   const visibleGames = isAdmin ? games : membershipActive && canViewSelectedDate ? (date <= taiwanDate() ? games : games.filter(g => hasPublishedAnalysis(predictionRecords.find(p => p.gameId === g.id)))) : membershipActive ? [] : games.filter(g => publicGameIds.includes(g.id))
   return <div className="app-shell">
     <header className="topbar"><a className="brand" href="#"><span className="brand-mark">S</span><span>SPORT <b>EDGE</b><small>ALL-SPORTS INTELLIGENCE</small></span></a><div className="top-right"><div className="top-meta"><div className="taiwan-time"><span className="live-dot"/> <span>台灣時間 UTC+8</span></div><div className="site-heat"><span>頁面更新時間</span><strong>{updated || '讀取中'}</strong></div></div><button className="icon-btn" onClick={() => void load()} aria-label="重新整理"><RefreshCw size={16}/></button></div></header>
     <main>
