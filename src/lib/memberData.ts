@@ -29,13 +29,14 @@ async function withPrivateReadSlot<T>(request: () => Promise<T>): Promise<T> {
 
 export async function loadDataset<T>(key: string, publicFile: string): Promise<T | null> {
   if (privateMode) {
-    if (!supabase) throw new Error('會員資料庫尚未設定')
+    const client = supabase
+    if (!client) throw new Error('會員資料庫尚未設定')
 
     const existing = privateReadsInFlight.get(key)
     if (existing) return existing as Promise<T | null>
 
     const request = withPrivateReadSlot(async () => {
-      const { data, error } = await supabase.rpc('get_member_dataset', { p_dataset_key: key })
+      const { data, error } = await client.rpc('get_member_dataset', { p_dataset_key: key })
       if (error) throw new Error(error.message || '會員資料讀取失敗')
       return data as T
     })
