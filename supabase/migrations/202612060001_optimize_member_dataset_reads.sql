@@ -1,5 +1,5 @@
 -- Reduce repeated JSON parsing in member prediction-ledger reads.
--- Keep the same 24-hour whole-slate release rule and published-record filter.
+-- Preserve the existing 24-hour whole-slate release rule and record eligibility exactly.
 create or replace function public.get_member_dataset(p_dataset_key text)
 returns jsonb
 language plpgsql
