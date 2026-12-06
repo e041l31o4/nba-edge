@@ -158,6 +158,8 @@ function addTaiwanDays(date: string, days: number) { const d = new Date(date.sli
 function App() {
   const [date, setDate] = useState(taiwanDate())
   const loadRequest = useRef(0)
+  const hasVerifiedAccess = useRef(false)
+  const verifiedAccessUserId = useRef<string | null>(null)
   const [games, setGames] = useState<Game[]>([])
   const [odds, setOdds] = useState<OddsRecord | null>(null)
   const [oddsHistory, setOddsHistory] = useState<OddsSnapshot[]>([])
@@ -221,10 +223,12 @@ function App() {
   useEffect(() => {
     let alive = true
     const refreshAccess = async () => {
+      let attemptedUserId: string | null | undefined
       if (!supabase) { if (alive) { setFootballMembersEnabled(false); setAccessReady(true) } return }
       try {
         const { data: { session }, error: sessionError } = await supabase.auth.getSession()
         if (sessionError) throw sessionError
+        attemptedUserId = session?.user.id ?? null
         let nextAdmin = false
         let nextMember = false
         if (session) {
@@ -276,6 +280,8 @@ function App() {
           nextPublicGameIds = []
         }
         if (alive) {
+          hasVerifiedAccess.current = true
+          verifiedAccessUserId.current = attemptedUserId ?? null
           setIsAdmin(nextAdmin); setMembershipActive(nextMember); setFootballMembersEnabled(footballOpen)
           setPublicGameIds(nextPublicGameIds)
           setAccessReady(true)
@@ -285,7 +291,10 @@ function App() {
         if (alive) {
           // Never infer or grant access when the identity/membership check itself fails.
           // Keep any already verified state rather than briefly blanking an active session.
-          if (!accessReady) {
+          const samePreviouslyVerifiedUser = attemptedUserId !== undefined && hasVerifiedAccess.current && attemptedUserId === verifiedAccessUserId.current
+          if (!samePreviouslyVerifiedUser) {
+            hasVerifiedAccess.current = false
+            verifiedAccessUserId.current = null
             setIsAdmin(false); setMembershipActive(false); setFootballMembersEnabled(false); setPublicGameIds([])
           }
           setAccessReady(true)
