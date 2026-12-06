@@ -56,11 +56,7 @@ begin
       select r.record
       from records r
       join daily_release d using (game_day)
-      where (
-        r.record->>'analysisStatus' in ('preliminary', 'final')
-        or r.record->>'stage' = 'official'
-      )
-      and d.first_game_time <= now() + interval '24 hours'
+      where d.first_game_time <= now() + interval '24 hours'
     )
     select jsonb_set(
       v_payload,
