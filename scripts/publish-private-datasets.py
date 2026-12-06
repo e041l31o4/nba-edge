@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 import pathlib
@@ -36,7 +37,7 @@ for key, filename in mapping.items():
         payload = [json.loads(line) for line in raw.splitlines() if line.strip()]
     else:
         payload = json.loads(raw)
-    rows.append({"dataset_key": key, "payload": payload})
+    rows.append({"dataset_key": key, "payload": payload, "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
 
 if not rows:
     raise SystemExit("No datasets found to publish")
@@ -44,7 +45,8 @@ if not rows:
 # Publish one dataset per request. The previous bulk upsert sent the large
 # prediction ledger and odds history in the same transaction and repeatedly
 # hit the database statement timeout. Small independent upserts reduce lock
-# duration and identify the exact dataset if a publish fails.
+# duration and identify the exact dataset if a publish fails. Keep the SQL
+# updated_at column current as well as any timestamp embedded in the payload.
 url = base + "/rest/v1/member_datasets?on_conflict=dataset_key"
 headers = {
     "apikey": service_key,
