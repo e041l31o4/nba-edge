@@ -228,12 +228,25 @@ function App() {
         let nextAdmin = false
         let nextMember = false
         if (session) {
-          const [{ data: profile, error: profileError }, { data: active, error: membershipError }] = await Promise.all([
-            supabase.from('profiles').select('role').eq('id', session.user.id).maybeSingle(),
-            supabase.rpc('has_active_membership')
-          ])
-          if (profileError) throw profileError
-          if (membershipError) throw membershipError
+          // Retry a transient profile/membership read once before treating access as unavailable.
+          let profile: { role?: string } | null = null
+          let active: boolean | null = false
+          let lastError: unknown = null
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const [profileResult, membershipResult] = await Promise.all([
+              supabase.from('profiles').select('role').eq('id', session.user.id).maybeSingle(),
+              supabase.rpc('has_active_membership')
+            ])
+            if (!profileResult.error && !membershipResult.error) {
+              profile = profileResult.data
+              active = membershipResult.data
+              lastError = null
+              break
+            }
+            lastError = profileResult.error ?? membershipResult.error
+            if (attempt === 0) await new Promise(resolve => window.setTimeout(resolve, 500))
+          }
+          if (lastError) throw lastError
           nextAdmin = profile?.role === 'admin'
           nextMember = Boolean(active) || nextAdmin
         }
@@ -247,21 +260,36 @@ function App() {
             console.warn('Football member access is closed until the access-control SQL is installed:', footballAccessError)
           }
         }
-        const gameDate = date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)
-        const { data: access, error: accessError } = await supabase.from('public_game_access_by_date').select('game_ids').eq('game_date', gameDate).maybeSingle()
-        if (accessError) throw accessError
+        // Public-game permissions are only needed for guests. A failure in this
+        // separate lookup must never revoke an already verified paid-member session.
+        let nextPublicGameIds = publicGameIds
+        if (!nextMember && !nextAdmin) {
+          const gameDate = date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)
+          try {
+            const { data: access, error: accessError } = await supabase.from('public_game_access_by_date').select('game_ids').eq('game_date', gameDate).maybeSingle()
+            if (accessError) throw accessError
+            nextPublicGameIds = Array.isArray(access?.game_ids) ? access.game_ids : []
+          } catch (publicAccessError) {
+            console.warn('NBA EDGE public-game access refresh failed; keeping last successful public list:', publicAccessError)
+          }
+        } else {
+          nextPublicGameIds = []
+        }
         if (alive) {
           setIsAdmin(nextAdmin); setMembershipActive(nextMember); setFootballMembersEnabled(footballOpen)
-          setPublicGameIds(Array.isArray(access?.game_ids) ? access.game_ids : [])
+          setPublicGameIds(nextPublicGameIds)
           setAccessReady(true)
         }
       } catch (e) {
         console.warn('NBA EDGE access refresh failed:', e)
         if (alive) {
-          // Fail closed: never infer paid access when membership checks fail.
-          setIsAdmin(false); setMembershipActive(false); setFootballMembersEnabled(false); setPublicGameIds([])
+          // Never infer or grant access when the identity/membership check itself fails.
+          // Keep any already verified state rather than briefly blanking an active session.
+          if (!accessReady) {
+            setIsAdmin(false); setMembershipActive(false); setFootballMembersEnabled(false); setPublicGameIds([])
+          }
           setAccessReady(true)
-          setError('會員／公開賽事權限資料讀取失敗，已暫停會員內容顯示；請重新整理或稍後再試。')
+          setError('會員權限資料暫時讀取失敗；已保留先前可用狀態，請稍後重試。')
         }
       }
     }
