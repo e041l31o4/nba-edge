@@ -74,5 +74,3 @@ begin
 end;
 $$;
 
-revoke all on function public.get_member_dataset(text) from public, anon;
-grant execute on function public.get_member_dataset(text) to authenticated;
