@@ -364,7 +364,7 @@ function App() {
    const anyPublishedForDate = games.some(g => hasPublishedAnalysis(displayPredictionRecords.find(p => p.gameId === g.id)))
    const releaseReached = date <= taiwanDate() || (date <= latestMemberDate && anyPublishedForDate)
    const canViewSelectedDate = canSeeAll && (isAdmin || releaseReached)
-   const visibleGames = isAdmin ? games : membershipActive && canViewSelectedDate ? games.filter(g => hasPublishedAnalysis(predictionRecords.find(p => p.gameId === g.id))) : membershipActive ? [] : games.filter(g => publicGameIds.includes(g.id))
+   const visibleGames = isAdmin ? games : membershipActive && canViewSelectedDate ? (date <= taiwanDate() ? games : games.filter(g => hasPublishedAnalysis(predictionRecords.find(p => p.gameId === g.id)))) : membershipActive ? [] : games.filter(g => publicGameIds.includes(g.id))
   return <div className="app-shell">
     <header className="topbar"><a className="brand" href="#"><span className="brand-mark">S</span><span>SPORT <b>EDGE</b><small>ALL-SPORTS INTELLIGENCE</small></span></a><div className="top-right"><div className="top-meta"><div className="taiwan-time"><span className="live-dot"/> <span>台灣時間 UTC+8</span></div><div className="site-heat"><span>頁面更新時間</span><strong>{updated || '讀取中'}</strong></div></div><button className="icon-btn" onClick={() => void load()} aria-label="重新整理"><RefreshCw size={16}/></button></div></header>
     <main>
