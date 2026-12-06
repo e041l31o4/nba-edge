@@ -381,7 +381,7 @@ function App() {
     refreshLedger()
     // The settlement workflow runs every five minutes; refresh the private ledger
     // automatically so the final daily report appears without a manual reload.
-    const timer = window.setInterval(refreshLedger, 60 * 1000)
+    const timer = window.setInterval(refreshLedger, 5 * 60 * 1000)
     return () => { active = false; window.clearInterval(timer) }
   }, [date, membershipActive])
   const displayPredictionRecords = useMemo(()=>applyRequestedMarketRepairs(games,predictionRecords),[games,predictionRecords])
