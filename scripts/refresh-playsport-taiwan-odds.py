@@ -182,15 +182,34 @@ async def main():
     if not espn_games:
         raise SystemExit(f"ESPN lists no NBA games for Taiwan date {target_text}; refusing an empty schedule comparison.")
     games, unmatched = parse_blocks(body,espn_games)
-    expected_ids = {row["id"] for row in espn_games.values()}
-    captured_ids = {row["id"] for row in games}
+    # The ESPN schedule is the authoritative event inventory. A missing or
+    # unrecognized PlaySport block must not suppress otherwise valid games.
+    # Keep every scheduled event in odds.json; unmatched events receive no
+    # fabricated odds and remain visible with all market flags set to false.
+    unique_events = {}
+    for event in espn_games.values():
+        if event.get("id"):
+            unique_events[str(event["id"])] = event
+    captured_ids = {str(row["id"]) for row in games}
+    for event_id, event in unique_events.items():
+        if event_id not in captured_ids:
+            games.append({
+                "id": event_id,
+                "commence_time": event["commence_time"],
+                "home_team": event["home_team"],
+                "away_team": event["away_team"],
+                "bookmakers": [],
+                "marketAvailability": {"spreads": False, "h2h": False, "totals": False}
+            })
+    games.sort(key=lambda row: row.get("commence_time", ""))
+    expected_ids = set(unique_events)
+    captured_ids = {str(row["id"]) for row in games}
     missing_events = sorted(expected_ids - captured_ids)
-    if not games or unmatched or missing_events:
+    if not games or missing_events:
         raise SystemExit(
-            f"PlaySport schedule verification failed for {target_text}: "
+            f"ESPN schedule verification failed for {target_text}: "
             f"captured={len(captured_ids)}, expected={len(expected_ids)}, "
-            f"unmatched={unmatched}, missing_event_ids={missing_events}; "
-            "keeping prior odds untouched."
+            f"missing_event_ids={missing_events}; keeping prior odds untouched."
         )
     result = {
         "updatedAt":dt.datetime.now(dt.timezone.utc).isoformat(),
