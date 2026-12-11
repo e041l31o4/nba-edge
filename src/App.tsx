@@ -486,7 +486,7 @@ function DailySettlementReport({games,records,date}:{games:Game[];records:Predic
     <p className="daily-report-footnote">綠／紅／走依賽前最終封存的三市場推薦方向判定；每場均保留不讓分、讓分與大小分方向，低期望值、低信心或傷兵未明會標示風險，不會因此隱藏推薦。無可用盤口才列為無方向，未完成正式結算不納入命中率。</p>
   </section>
 }
-function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, marketErrorCalibration, savedPrediction, ledgerStatus, isAdmin, onClick}:{game:Game;odds:OddsRecord|null;teamForm:TeamFormData|null;injuryData:InjuryData|null;teamMetrics:TeamMetricsData|null;calibrator:ProbabilityCalibrator|null;marketErrorCalibration:MarketErrorCalibration|null;savedPrediction?:PredictionRecord;ledgerStatus:'loading'|'ready'|'error';isAdmin:boolean;canSeeFullMarkets:boolean;onClick:()=>void}) {
+function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, marketErrorCalibration, savedPrediction, ledgerStatus, canSeeFullMarkets, onClick}:{game:Game;odds:OddsRecord|null;teamForm:TeamFormData|null;injuryData:InjuryData|null;teamMetrics:TeamMetricsData|null;calibrator:ProbabilityCalibrator|null;marketErrorCalibration:MarketErrorCalibration|null;savedPrediction?:PredictionRecord;ledgerStatus:'loading'|'ready'|'error';isAdmin:boolean;canSeeFullMarkets:boolean;onClick:()=>void}) {
  const done=game.status.toLowerCase().includes('final')
  const hasScore=game.home.score!==undefined&&game.away.score!==undefined&&game.home.score!==''&&game.away.score!==''
  const live=!done&&hasScore
