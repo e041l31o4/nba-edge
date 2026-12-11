@@ -6,6 +6,8 @@ on:
       - 'src/football.ts'
       - '.github/workflows/football-backtest.yml'
   workflow_dispatch:
+  schedule:
+    - cron: '15 0 * * *' # Daily rolling 120-day football model audit (UTC)
 permissions:
   contents: read
 jobs:
