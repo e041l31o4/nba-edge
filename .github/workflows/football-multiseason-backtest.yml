@@ -6,6 +6,8 @@ on:
       - 'src/football.ts'
       - '.github/workflows/football-multiseason-backtest.yml'
   workflow_dispatch:
+  schedule:
+    - cron: '30 0 * * 1' # Weekly multi-season football model benchmark (UTC)
 permissions:
   contents: read
 jobs:
