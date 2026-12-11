@@ -10,7 +10,6 @@ type RecordRow={gameId:string;competition?:FootballCompetition;date:string;home:
 const pct=(n:number)=>(n*100).toFixed(1)+'%'
 const localTime=(value:string)=>new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(value))
 const isoDate=(date:string)=>date.length===8?date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8):date
-function shiftDate(date:string,days:number){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
 function direction(m:FootballModel){return m.homeWin>=m.draw&&m.homeWin>=m.awayWin?'主勝':m.draw>=m.awayWin?'和局':'客勝'}
 function calculateSettlement(record:RecordRow|undefined,match:FootballMatch){
  if(!record)return undefined
@@ -33,7 +32,6 @@ export default function FootballCenter({date,canAccess,isAdmin,membersEnabled,on
  const [competition,setCompetition]=useState<FootballCompetition>('ucl')
  const competitionInfo=FOOTBALL_COMPETITIONS[competition]
  const availableCompetitions:FootballCompetition[]=isAdmin?(Object.keys(FOOTBALL_COMPETITIONS) as FootballCompetition[]):['ucl','premier','championship','leagueOne']
- const [now,setNow]=useState(Date.now())
  const [matches,setMatches]=useState<FootballMatch[]>([])
  const [history,setHistory]=useState<FootballMatch[]>([])
  const [leagueHistory,setLeagueHistory]=useState<FootballMatch[]>([])
@@ -45,8 +43,6 @@ export default function FootballCenter({date,canAccess,isAdmin,membersEnabled,on
  const [updated,setUpdated]=useState('')
  const [accessSaving,setAccessSaving]=useState(false)
  const [notice,setNotice]=useState('')
- useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),30_000);return()=>window.clearInterval(timer)},[])
- const taiwanToday=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now))
  const canViewFootball=isAdmin||canAccess
  const toggleMemberAccess=async()=>{if(!supabase){setError('會員資料庫尚未設定，無法變更足球開放權限。');return}setAccessSaving(true);setError('');setNotice('');try{const result=await supabase.rpc('admin_set_football_member_access',{p_enabled:!membersEnabled});if(result.error)throw result.error;onReleaseChanged(result.data===true);setNotice(result.data===true?'已開放足球頁面給符合會員資格的會員。':'已關閉足球會員權限，目前只有管理員可以查看。')}catch(e){setError(e instanceof Error?e.message:'足球會員開放設定失敗；請先確認已執行 FOOTBALL_SETUP.sql。')}finally{setAccessSaving(false)}}
  useEffect(()=>{let alive=true;setLoading(true);setError('');setSelected(null);getFootballMatches(isoDate(date),competition).then(data=>{if(!alive)return;setMatches(data.matches);setHistory(data.history);setLeagueHistory(data.leagueHistory);setUpdated(new Date().toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit'}))}).catch(e=>{if(alive)setError(e instanceof Error?e.message:'足球賽程讀取失敗')}).finally(()=>{if(alive)setLoading(false)});return()=>{alive=false}},[date,competition])
