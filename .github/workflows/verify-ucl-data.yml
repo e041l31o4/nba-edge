@@ -6,6 +6,8 @@ on:
       - 'src/football.ts'
       - '.github/workflows/verify-ucl-data.yml'
   workflow_dispatch:
+  schedule:
+    - cron: '45 0 * * *' # Daily UCL and domestic football feed check (UTC)
 permissions:
   contents: read
 jobs:
