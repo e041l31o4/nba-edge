@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from playwright.async_api import async_playwright
 
 TAIPEI = ZoneInfo("Asia/Taipei")
-BASE = "https://www.playsport.cc/predict/scale?allianceid=3&gametime={target}&sid=0"
+BASE = "https://www.playsport.cc/predict/games?allianceid=3&from=header&type=p&gamedate={target}"
 SOURCE = 'Taiwan Sports Lottery odds via PlaySport "運彩盤" column (third-party display)'
 BOOK = '台灣運彩（玩運彩「運彩盤」欄位；第三方資料呈現）'
 
@@ -202,6 +202,9 @@ async def main():
                 "marketAvailability": {"spreads": False, "h2h": False, "totals": False}
             })
     games.sort(key=lambda row: row.get("commence_time", ""))
+    market_counts = {key: sum(any(m["key"] == key for b in g.get("bookmakers", []) for m in b.get("markets", [])) for g in games) for key in ("h2h", "spreads", "totals")}
+    if not any(market_counts.values()):
+        raise SystemExit(f"PlaySport {target_text} page returned all scheduled games but zero Taiwan odds markets; refusing to overwrite the last valid odds dataset.")
     expected_ids = set(unique_events)
     captured_ids = {str(row["id"]) for row in games}
     missing_events = sorted(expected_ids - captured_ids)
