@@ -133,6 +133,24 @@ jobs:
         env:
           TARGET_TAIWAN_DATE: ${{ vars.NBA_EDGE_TARGET_TAIWAN_DATE }}
         run: python scripts/refresh-playsport-taiwan-odds.py
+      - name: Block publishing when PlaySport Taiwan markets are missing
+        env:
+          TARGET_TAIWAN_DATE: ${{ vars.NBA_EDGE_TARGET_TAIWAN_DATE }}
+        run: |
+          python - <<'PY'
+          import datetime as dt, json, os
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          target = os.getenv("TARGET_TAIWAN_DATE", "").strip()
+          if not target:
+              target = (dt.datetime.now(ZoneInfo("Asia/Taipei")).date() + dt.timedelta(days=1)).strftime("%Y%m%d")
+          payload = json.loads(Path("public/data/odds.json").read_text(encoding="utf-8"))
+          games = [g for g in payload.get("games", []) if dt.datetime.fromisoformat(g["commence_time"].replace("Z", "+00:00")).astimezone(ZoneInfo("Asia/Taipei")).strftime("%Y%m%d") == target]
+          counts = {key: sum(any(m.get("key") == key for b in g.get("bookmakers", []) for m in b.get("markets", [])) for g in games) for key in ("h2h", "spreads", "totals")}
+          print("PLAYSPORT_PUBLISH_GATE", json.dumps({"targetTaiwanDate": target, "games": len(games), "marketCounts": counts}, ensure_ascii=False))
+          if not games or not any(counts.values()):
+              raise SystemExit("No verified Taiwan Sports Lottery markets for target slate; stopping before any dataset is published.")
+          PY
       - name: Publish fresh odds and odds history to Supabase immediately
         if: steps.playsport_refresh.outcome == 'success'
         env:
