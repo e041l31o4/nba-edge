@@ -57,6 +57,7 @@ const fetchScoreboard = async (date:string) => {
   console.warn(`Scoreboard date ${date} unavailable after 3 attempts:`,String(lastError))
   return {date,events:[] as any[],ok:false as const}
 }
+console.log('NBA_EDGE_INJURY_GATE_DIAGNOSTIC:',JSON.stringify({status:injuries?.status??null,source:injuries?.source??null,updatedAt:injuries?.updatedAt??null,parsedUpdatedAt:Number.isFinite(Date.parse(injuries?.updatedAt??''))?new Date(injuries!.updatedAt).toISOString():null,ageMs:injuries?.updatedAt?Date.now()-Date.parse(injuries.updatedAt):null}))
 const calibrator = backtest?.currentSeason?.calibrator ?? backtest?.seasonResults?.slice().reverse().find(x=>x.eloCandidateCalibrator)?.eloCandidateCalibrator ?? backtest?.seasonResults?.slice().reverse().find(x=>x.candidateV2Calibrator)?.candidateV2Calibrator ?? backtest?.seasonResults?.slice().reverse().find(x=>x.calibrator)?.calibrator ?? null
 const marketErrorCalibration:MarketErrorCalibration|null=backtest?.currentSeason?.marketErrorCalibration??null
 const rows:Row[] = Array.isArray(previousPayload?.records) ? previousPayload.records : []
@@ -157,7 +158,7 @@ const makeMarketPicks=(event:any,prediction:any)=>{
   // when probability, EV, confidence and injury-risk gates are all satisfied.
   // Match the Nov 28 member-pick policy: probability >=54%, EV >=2.5%, and not low confidence.
   // Injury risk remains visible as a warning; sample-readiness flags are informational.
-  const qualifies=(candidate:{probability:number;ev:number}|undefined)=>!!candidate&&candidate.probability>=0.54&&candidate.ev>=0.025&&prediction.confidence!=='低'&&prediction.injuryRisk!=='待確認'&&prediction.injuryRisk!=='偏高'
+  const qualifies=(candidate:{probability:number;ev:number}|undefined)=>!!candidate&&candidate.probability>=0.54&&candidate.ev>=0.025&&prediction.confidence!=='低'&&(prediction.injuryRisk==='低'||prediction.injuryRisk==='中等')
   const moneylineLean:MarketPick={side:prediction.homeWin>=0.5?homeName:awayName,teamSide:prediction.homeWin>=0.5?'home':'away',line:0,probability:Math.max(prediction.homeWin,prediction.awayWin)}
   const moneylinePick=h2hCandidates.find(qualifies)
   const spreadLean=spreadCandidates[0]
