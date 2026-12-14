@@ -418,8 +418,11 @@ try:
                     matched_team = next((name for name in ordered_team_names if team_text.lower() == name.lower()), None)
                     if not matched_team:
                         matched_team = next((name for name in ordered_team_names if re.search(r'(?<![A-Za-z])' + re.escape(name) + r'(?![A-Za-z])', line_text, re.I)), None)
-                    if matched_team and re.search(r'NOT\s+YET\s+SUBMITTED', line_text, re.I):
-                        not_submitted_teams.add(team_names[matched_team])
+                    if re.search(r'NOT\s+YET\s+SUBMITTED', line_text, re.I):
+                        not_submitted_team = matched_team or current_team
+                        if not_submitted_team:
+                            not_submitted_teams.add(team_names[not_submitted_team])
+                            submitted_teams.discard(team_names[not_submitted_team])
                         current_team = None
                         continue
                     if matched_team:
