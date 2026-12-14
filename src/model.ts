@@ -91,8 +91,9 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
  const homeAttack=0.8*hpf+0.2*h5pf,homeDefense=0.8*hpa+0.2*h5pa
  const awayAttack=0.8*apf+0.2*a5pf,awayDefense=0.8*apa+0.2*a5pa
  const rawHome=(homeAttack+awayDefense)/2+2.2,rawAway=(awayAttack+homeDefense)/2
- const gameDay=new Date(game.date).getTime()
- const rest=(rows:RecentGame[])=>{const last=rows.find(x=>x.date);if(!last?.date||!Number.isFinite(gameDay))return null;const diff=Math.floor((gameDay-new Date(last.date).getTime())/86400000);return Number.isFinite(diff)?Math.max(0,diff-1):null}
+ const localGameDay=(value:string)=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value)).split('-').map(Number);return parts.length===3&&parts.every(Number.isFinite)?Date.UTC(parts[0],parts[1]-1,parts[2]):NaN}
+ const gameDay=localGameDay(game.date)
+ const rest=(rows:RecentGame[])=>{const last=rows.find(x=>x.date);if(!last?.date||!Number.isFinite(gameDay))return null;const lastDay=localGameDay(last.date);if(!Number.isFinite(lastDay))return null;const diff=Math.round((gameDay-lastDay)/86400000);return Math.max(0,diff-1)}
  const homeRestDays=rest(hs),awayRestDays=rest(as),homeBackToBack=homeRestDays===0,awayBackToBack=awayRestDays===0
  const gamesInWindow=(rows:RecentGame[],hours:number)=>rows.filter(row=>{const t=row.date?new Date(row.date).getTime():NaN;const elapsed=gameDay-t;return Number.isFinite(t)&&elapsed>=0&&elapsed<=hours*3600000}).length
  const homeGamesLast3Days=gamesInWindow(hs,72),awayGamesLast3Days=gamesInWindow(as,72),homeGamesLast5Days=gamesInWindow(hs,120),awayGamesLast5Days=gamesInWindow(as,120),homeGamesLast7Days=gamesInWindow(hs,168),awayGamesLast7Days=gamesInWindow(as,168)
