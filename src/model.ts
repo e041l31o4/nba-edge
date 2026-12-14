@@ -2,7 +2,7 @@ export type RecentGame = { date?: string; pointsFor: number; pointsAgainst: numb
 export type TeamFormRow = { teamId: string; team: string; abbreviation: string; last10: RecentGame[]; eloRating?:number }
 export type TeamFormData = { updatedAt: string; source: string; teams: Record<string, TeamFormRow> }
 export type InjuryRow = { team: string; player: string; status: string; detail?: string; position?: string; athleteId?: string; sourceUrl?: string; pointsPerGame?: number; minutesPerGame?: number; reboundsPerGame?: number; assistsPerGame?: number; stealsPerGame?: number; blocksPerGame?: number; turnoversPerGame?: number; usageRate?: number; gamesPlayed?: number; recentFormPresenceWeight?: number }
-export type InjuryData = { updatedAt: string; source: string; sourceUrl: string; players: InjuryRow[]; status: string }
+export type InjuryData = { updatedAt: string; source: string; sourceUrl: string; players: InjuryRow[]; status: string; teamReportStatus?: Record<string,'submitted'|'not_submitted'|'unknown'> }
 export type RosterPlayer = { team: string; player: string; athleteId: string; position?: string; jersey?: string }
 export type RosterData = { updatedAt: string; source: string; teams: Record<string, RosterPlayer[]>; status: string }
 export type TeamMetricRow = { teamId: string; abbreviation: string; updatedAt: string; stale?: boolean; offensiveRating?: number; defensiveRating?: number; netRating?: number; pace?: number; trueShootingPct?: number; turnoverPct?: number; reboundPct?: number; gamesPlayed?: number }
@@ -32,19 +32,23 @@ const scheduleStrength=(rows:RecentGame[],form:TeamFormData)=>{const values=rows
 function absenceProbability(status:string){const s=status.toLowerCase();if(/out|inactive|suspended/.test(s))return 1;if(/doubtful/.test(s))return 0.8;if(/questionable|game.time|day.to.day/.test(s))return 0.5;if(/probable/.test(s))return 0.15;if(/available|active/.test(s))return 0;return 0}
 // Fail closed when the official NBA injury report is missing, unverified, or older than 24 hours.
 // Stale injury statuses must not move projections or pass the recommendation risk gate.
-function hasFreshOfficialInjuryReport(injuries:InjuryData|null){
+function hasFreshOfficialInjuryReport(injuries:InjuryData|null, teamAbbreviations:string[]=[]){
  if(!injuries||injuries.status!=='available'||!injuries.source?.includes('NBA Official Injury Report'))return false
  const updated=Date.parse(injuries.updatedAt)
  const age=Date.now()-updated
- return Number.isFinite(updated)&&age>=-5*60*1000&&age<=24*60*60*1000
+ if(!Number.isFinite(updated)||age< -5*60*1000||age>24*60*60*1000)return false
+ if(!teamAbbreviations.length)return true
+ const statuses=injuries.teamReportStatus
+ if(!statuses)return false
+ return teamAbbreviations.every(abbr=>statuses[normalizeInjuryTeamAbbreviation(abbr)]==='submitted')
 }
 function normalizeInjuryTeamAbbreviation(value:string){
  const key=(value??'').toUpperCase().trim()
  const aliases:Record<string,string>={GS:'GSW',SA:'SAS',NO:'NOP',NY:'NYK',UTAH:'UTA',PHO:'PHX'}
  return aliases[key]??key
 }
-function injuryRiskLevel(injuries:InjuryData|null, rows:InjuryRow[]):ModelResult['injuryRisk']{
- if(!hasFreshOfficialInjuryReport(injuries))return '待確認'
+function injuryRiskLevel(injuries:InjuryData|null, rows:InjuryRow[], teamAbbreviations:string[]=[]):ModelResult['injuryRisk']{
+ if(!hasFreshOfficialInjuryReport(injuries,teamAbbreviations))return '待確認'
  const keyPlayers=[...new Map(rows.filter(isMajorUnavailable).map(x=>[x.athleteId?String(x.athleteId):x.player.trim().toLowerCase(),x])).values()]
  return keyPlayers.length>=3?'偏高':keyPlayers.length>=1?'中等':'低'
 }
@@ -75,7 +79,7 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
   const projectedHome=Math.max(70,rawHome-hiImpact.points),projectedAway=Math.max(70,rawAway-aiImpact.points)
   const projectedMargin=projectedHome-projectedAway,projectedTotal=projectedHome+projectedAway
   const games=Math.min(hm!.gamesPlayed??0,am!.gamesPlayed??0)
-  const injuryRisk=injuryRiskLevel(injuries,[...hi,...ai])
+  const injuryRisk=injuryRiskLevel(injuries,[...hi,...ai],[game.home.abbreviation,game.away.abbreviation])
   const confidence:ModelResult['confidence']=games>=15?'中':'低'
   const p=calibrateProbability(cdf(projectedMargin/13),calibrator)
   return {...empty,available:true,reason:'近期樣本不足，已改用本季球隊攻防效率與節奏估算；此場信心等級下調。',homeRecord:'本季效率模型',awayRecord:'本季效率模型',homePpg:hm!.offensiveRating!*pace/100,homeOppPpg:hm!.defensiveRating!*pace/100,awayPpg:am!.offensiveRating!*pace/100,awayOppPpg:am!.defensiveRating!*pace/100,projectedHome,projectedAway,projectedMargin,projectedTotal,homeWin:p,awayWin:1-p,confidence,sample:games,injuryRisk,homeInjuryImpact:hiImpact.points,awayInjuryImpact:aiImpact.points,homeImpactPlayers:hiImpact.players,awayImpactPlayers:aiImpact.players,homeInjuryCap:hiImpact.cap,awayInjuryCap:aiImpact.cap,totalTrend:projectedTotal,totalStdDev:18.6,paceAdjustment:0}
@@ -98,7 +102,7 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
  const b2bAdjustment=(homeBackToBack?-1.3:0)+(awayBackToBack?1.3:0)
  const homeSOS=scheduleStrength(hs,form!),awaySOS=scheduleStrength(as,form!)
  const sosAdjustment=homeSOS===null||awaySOS===null?0:(homeSOS-awaySOS)*0.18
- const officialInjuryReportIsFresh=hasFreshOfficialInjuryReport(injuries)
+ const officialInjuryReportIsFresh=hasFreshOfficialInjuryReport(injuries,[game.home.abbreviation,game.away.abbreviation])
  const hImpact=injuryImpact(officialInjuryReportIsFresh?hi:[]),aImpact=injuryImpact(officialInjuryReportIsFresh?ai:[])
  // Estimate only the un-replaced share of missing production. Replacement gap scales from 25% to 45%; a dynamic 10–20 point cap rises with distinct major absences and a 25+ PPG star.
  const homeInjuryImpact=hImpact.points,awayInjuryImpact=aImpact.points
