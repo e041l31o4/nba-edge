@@ -523,22 +523,8 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   // Missing odds must not block independent score and win forecasts.
   // Market picks are refreshed only when this run explicitly confirms fresh odds.
   if (!canGeneratePredictions) continue
-  // Freeze at exactly 21:00 Taiwan time on the previous calendar day.
-  // Do not run one last rolling refresh after the agreed cutoff.
-  if(existing?.stage==='draft' && isFinalReviewReached(event.date)){
-    const localDate=taiwanDateKey(event.date)
-    const [y,m,d]=localDate.split('-').map(Number)
-    const previousDay=new Date(Date.UTC(y,m-1,d-1)).toISOString().slice(0,10)
-    const cutoffAt=new Date(previousDay+'T21:00:00+08:00').toISOString()
-    existing.stage='official'
-    existing.lockedAt=existing.lockedAt??cutoffAt
-    existing.finalizedAt=existing.finalizedAt??existing.lockedAt
-    existing.finalAt=existing.finalAt??existing.lockedAt
-    existing.analysisStatus='final'
-    ensureFinalSnapshot(existing)
-    added++
-    continue
-  }
+  // Existing draft rows must receive one final fresh analysis before the 21:00 lock.
+  // The rolling-analysis branch below writes the updated values, then freezes the snapshot.
   if (existing && (existing.stage==='draft' || forcedOfficialReview)) {
     if (existing.recoverySource && !forcedOfficialReview) continue
     const game={date:event.date,home:{id:String(h.team?.id??''),abbreviation:String(h.team?.abbreviation??'—')},away:{id:String(a.team?.id??''),abbreviation:String(a.team?.abbreviation??'—')}}
