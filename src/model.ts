@@ -44,7 +44,7 @@ function hasFreshOfficialInjuryReport(injuries:InjuryData|null, teamAbbreviation
 }
 function normalizeInjuryTeamAbbreviation(value:string){
  const key=(value??'').toUpperCase().trim()
- const aliases:Record<string,string>={GS:'GSW',SA:'SAS',NO:'NOP',NY:'NYK',UTAH:'UTA',PHO:'PHX'}
+ const aliases:Record<string,string>={GS:'GSW',SA:'SAS',NO:'NOP',NY:'NYK',UTAH:'UTA',PHO:'PHX',WSH:'WAS'}
  return aliases[key]??key
 }
 function injuryRiskLevel(injuries:InjuryData|null, rows:InjuryRow[], teamAbbreviations:string[]=[]):ModelResult['injuryRisk']{
