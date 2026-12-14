@@ -360,6 +360,7 @@ save('public/data/team-form.json', {
 })
 
 injuries = []
+team_report_status = {}
 injury_source = 'NBA Official Injury Report'
 injury_url = 'https://official.nba.com/nba-injury-report-2026-27-season/'
 try:
@@ -395,6 +396,8 @@ try:
         import pdfplumber
         current_team = None
         seen_official_rows = set()
+        submitted_teams = set()
+        not_submitted_teams = set()
         with pdfplumber.open('/tmp/nba-injury.pdf') as pdf_doc:
             for pdf_page in pdf_doc.pages:
                 page_width = pdf_page.width
@@ -407,13 +410,21 @@ try:
                         visual_lines.append({'top': word['top'], 'words': [word]})
                 for visual_line in visual_lines:
                     row_words = visual_line['words']
+                    line_text = ' '.join(w['text'] for w in row_words).strip()
                     team_text = ' '.join(w['text'] for w in row_words if 0.31 * page_width <= w['x0'] < 0.50 * page_width).strip()
                     player_text = ' '.join(w['text'] for w in row_words if 0.50 * page_width <= w['x0'] < 0.69 * page_width).strip()
                     status_text = ' '.join(w['text'] for w in row_words if 0.69 * page_width <= w['x0'] < 0.79 * page_width).strip()
                     detail = ' '.join(w['text'] for w in row_words if w['x0'] >= 0.79 * page_width).strip()
                     matched_team = next((name for name in ordered_team_names if team_text.lower() == name.lower()), None)
+                    if not matched_team:
+                        matched_team = next((name for name in ordered_team_names if re.search(r'(?<![A-Za-z])' + re.escape(name) + r'(?![A-Za-z])', line_text, re.I)), None)
+                    if matched_team and re.search(r'NOT\s+YET\s+SUBMITTED', line_text, re.I):
+                        not_submitted_teams.add(team_names[matched_team])
+                        current_team = None
+                        continue
                     if matched_team:
                         current_team = matched_team
+                        submitted_teams.add(team_names[matched_team])
                     status_match = re.match(r'^(Out|Doubtful|Questionable|Probable|Available)\b', status_text, re.I)
                     if not current_team or not status_match or ',' not in player_text:
                         continue
@@ -440,9 +451,16 @@ try:
                         'athleteId': roster_info.get('athleteId'), 'position': roster_info.get('position'),
                         'sourceUrl': injury_url
                     })
+        team_report_status = {
+            abbreviation: ('not_submitted' if abbreviation in not_submitted_teams else 'submitted' if abbreviation in submitted_teams else 'unknown')
+            for abbreviation in team_names.values()
+        }
         print('OFFICIAL_INJURY_PDF_DIAGNOSTIC', json.dumps({
             'url': injury_url, 'pdfCharacters': len(pdf_text),
-            'parsedPlayers': len(injuries), 'preview': pdf_text[:350]
+            'parsedPlayers': len(injuries), 'submittedTeams': sorted(submitted_teams),
+            'notSubmittedTeams': sorted(not_submitted_teams),
+            'unknownTeams': sorted(k for k,v in team_report_status.items() if v == 'unknown'),
+            'preview': pdf_text[:350]
         }, ensure_ascii=False))
         if len(injuries) >= 20:
             injury_source = 'NBA Official Injury Report'
@@ -696,7 +714,8 @@ save('public/data/injuries.json', {
     'source': injury_source,
     'sourceUrl': injury_url,
     'players': injuries,
-    'status': 'available' if injuries else 'unavailable'
+    'status': 'available' if injuries else 'unavailable',
+    'teamReportStatus': team_report_status if injury_source == 'NBA Official Injury Report' and injuries else {}
 })
 sample_counts = [len(row.get('last10', [])) for row in forms.values()]
 valid_efficiency = [abbr for abbr, row in team_metrics.items() if not row.get('stale') and isinstance(row.get('offensiveRating'), (int, float)) and isinstance(row.get('defensiveRating'), (int, float))]
