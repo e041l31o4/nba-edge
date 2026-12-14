@@ -6,6 +6,21 @@ type MarketPick = { side:string; teamSide?:'home'|'away'; line:number; price?:nu
 type Row = { gameId:string; date:string; home:string; away:string; homeWin:number; awayWin:number; projectedMargin:number; projectedTotal:number; moneylineLean?:MarketPick; moneylinePick?:MarketPick; spreadLean?:MarketPick; totalLean?:MarketPick; spreadPick?:MarketPick; totalPick?:MarketPick; latestMarketReview?:{moneylinePick?:MarketPick;spreadPick?:MarketPick;totalPick?:MarketPick;updatedAt:string}; marketChangeHistory?:Array<{at:string;market:'moneyline'|'spread'|'total';from?:MarketPick;to?:MarketPick;reason:string}>; analysisChangeHistory?:Array<{at:string;changedFields:string[];from:Record<string,unknown>;to:Record<string,unknown>;reason:string}>; paceAdjustment?:number; totalTrend?:number|null; totalStdDev?:number; homeInjuryImpact?:number; awayInjuryImpact?:number; injuryRisk?:string; confidence?:'低'|'中'|'高'; marketRecommendationReadiness?:{moneyline:boolean;spread:boolean;total:boolean}; modelVersion?:string; stage?:'draft'|'official'; analysisStatus?:'draft'|'preliminary'|'final'; preliminaryAt?:string; finalAt?:string; openingSnapshot?:Record<string,unknown>; finalSnapshot?:Record<string,unknown>; capturedAt:string; lockedAt?:string; actualHome?:number; actualAway?:number; settledAt?:string; recoverySource?:string; revisionHistory?:Array<{at:string;requestTag:string;reason:string;previousSnapshot:Record<string,unknown>}> }
 const base = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'
 const readJson = async <T>(path:string):Promise<T|null> => { try { return JSON.parse(await readFile(path,'utf8')) as T } catch { return null } }
+const normalizeInjuryTeamKey=(value:string)=>{const key=(value??'').toUpperCase().trim();const aliases:Record<string,string>={GS:'GSW',SA:'SAS',NO:'NOP',NY:'NYK',UTAH:'UTA',PHO:'PHX',WSH:'WAS'};return aliases[key]??key}
+const officialReportVerifiedForMatch=(homeAbbr:string,awayAbbr:string)=>{
+  const updated=Date.parse(injuries?.updatedAt??'')
+  const age=Date.now()-updated
+  const statuses=injuries?.teamReportStatus
+  const fresh=!!injuries&&injuries.status==='available'&&injuries.source?.includes('NBA Official Injury Report')&&Number.isFinite(updated)&&age>=-5*60*1000&&age<=24*60*60*1000
+  const verified=!!fresh&&!!statuses&&[homeAbbr,awayAbbr].every(abbr=>statuses[normalizeInjuryTeamKey(abbr)]==='submitted')
+  return {verified,home:normalizeInjuryTeamKey(homeAbbr),away:normalizeInjuryTeamKey(awayAbbr),homeStatus:statuses?.[normalizeInjuryTeamKey(homeAbbr)]??'missing',awayStatus:statuses?.[normalizeInjuryTeamKey(awayAbbr)]??'missing',ageMs:Number.isFinite(updated)?age:null}
+}
+const enforceOfficialInjuryGate=<T extends {injuryRisk?:string;homeInjuryImpact?:number;awayInjuryImpact?:number}>(prediction:T,homeAbbr:string,awayAbbr:string)=>{
+  const check=officialReportVerifiedForMatch(homeAbbr,awayAbbr)
+  if(!check.verified){prediction.injuryRisk='待確認';prediction.homeInjuryImpact=0;prediction.awayInjuryImpact=0}
+  console.log('NBA_EDGE_MATCH_INJURY_GATE:',JSON.stringify({home:check.home,away:check.away,homeStatus:check.homeStatus,awayStatus:check.awayStatus,verified:check.verified,modelRisk:prediction.injuryRisk,ageMs:check.ageMs}))
+  return prediction
+}
 const now = new Date()
 const forceReviewDate = process.env.NBA_EDGE_FORCE_REVIEW_DATE ?? ''
 const forceReviewTag = process.env.NBA_EDGE_FORCE_REVIEW_TAG ?? ''
@@ -527,7 +542,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   if (existing && (existing.stage==='draft' || forcedOfficialReview)) {
     if (existing.recoverySource && !forcedOfficialReview) continue
     const game={date:event.date,home:{id:String(h.team?.id??''),abbreviation:String(h.team?.abbreviation??'—')},away:{id:String(a.team?.id??''),abbreviation:String(a.team?.abbreviation??'—')}}
-    const rolling=analyzeMatch(game,form,injuries,calibrator,teamMetrics)
+    const rolling=enforceOfficialInjuryGate(analyzeMatch(game,form,injuries,calibrator,teamMetrics),game.home.abbreviation,game.away.abbreviation)
     if (rolling.available) {
       const reviewedMarkets=makeMarketPicks(event,rolling)
       const before={homeWin:existing.homeWin,awayWin:existing.awayWin,projectedMargin:existing.projectedMargin,projectedTotal:existing.projectedTotal,moneylineLean:existing.moneylineLean??null,moneylinePick:existing.moneylinePick??null,spreadLean:existing.spreadLean??null,totalLean:existing.totalLean??null,spreadPick:existing.spreadPick??null,totalPick:existing.totalPick??null,paceAdjustment:existing.paceAdjustment??null,totalTrend:existing.totalTrend??null,totalStdDev:existing.totalStdDev??null,homeInjuryImpact:existing.homeInjuryImpact??null,awayInjuryImpact:existing.awayInjuryImpact??null,injuryRisk:existing.injuryRisk??null,confidence:existing.confidence??null,marketRecommendationReadiness:existing.marketRecommendationReadiness??null}
@@ -595,7 +610,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   }
   if (isFinal || tipoff<=now.getTime()) continue
   const game={date:event.date,home:{id:String(h.team?.id??''),abbreviation:String(h.team?.abbreviation??'—')},away:{id:String(a.team?.id??''),abbreviation:String(a.team?.abbreviation??'—')}}
-  const prediction=analyzeMatch(game,form,injuries,calibrator,teamMetrics)
+  const prediction=enforceOfficialInjuryGate(analyzeMatch(game,form,injuries,calibrator,teamMetrics),game.home.abbreviation,game.away.abbreviation)
   if (!prediction.available) continue
   const stage:Row['stage']=isFinalReviewReached(event.date)||tipoff<=now.getTime()?'official':'draft'
   const markets=makeMarketPicks(event,prediction)
