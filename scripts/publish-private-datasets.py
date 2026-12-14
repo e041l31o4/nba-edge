@@ -12,6 +12,39 @@ if not base or not service_key:
 if any(ord(ch) < 33 or ord(ch) > 126 for ch in service_key):
     raise SystemExit("SUPABASE_SERVICE_ROLE_KEY contains invalid characters; re-copy the key from Supabase API Keys without quotes.")
 
+# Older workflow runs can finish after a newer commit has already been pushed.
+# Refuse to publish from a stale checkout so an old in-memory ledger cannot
+# overwrite datasets produced by the newer model/data pipeline.
+repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+run_sha = os.environ.get("GITHUB_SHA", "").strip()
+github_ref = os.environ.get("GITHUB_REF", "").strip()
+github_token = os.environ.get("GITHUB_TOKEN", "").strip()
+if repo and run_sha and github_ref.startswith("refs/heads/"):
+    branch = github_ref.removeprefix("refs/heads/")
+    head_url = f"https://api.github.com/repos/{repo}/commits/{branch}"
+    head_headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "NBA-EDGE-dataset-publisher",
+    }
+    if github_token:
+        head_headers["Authorization"] = "Bearer " + github_token
+    head_request = urllib.request.Request(head_url, headers=head_headers)
+    try:
+        with urllib.request.urlopen(head_request, timeout=20) as response:
+            current_head = json.load(response).get("sha", "")
+    except Exception as error:
+        raise SystemExit(
+            f"Cannot verify current GitHub branch head ({type(error).__name__}: {error}); "
+            "refusing to publish datasets from an unverified workflow run."
+        ) from error
+    if current_head != run_sha:
+        print(
+            f"Skipping stale dataset publish: workflow SHA {run_sha[:8]} "
+            f"is behind {branch} HEAD {str(current_head)[:8]}."
+        )
+        raise SystemExit(0)
+
 mapping = {
     "odds": "odds.json",
     "odds-history": "odds-history.jsonl",
