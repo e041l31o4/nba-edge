@@ -75,7 +75,7 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
   const pace=paceValues.length?avg(paceValues):99
   const rawHome=((hm!.offensiveRating!+am!.defensiveRating!)/2)*pace/100+2.0
   const rawAway=((am!.offensiveRating!+hm!.defensiveRating!)/2)*pace/100
-  const hiImpact=injuryImpact(hasFreshOfficialInjuryReport(injuries)?hi:[]),aiImpact=injuryImpact(hasFreshOfficialInjuryReport(injuries)?ai:[])
+  const hiImpact=injuryImpact(hasFreshOfficialInjuryReport(injuries,[game.home.abbreviation,game.away.abbreviation])?hi:[]),aiImpact=injuryImpact(hasFreshOfficialInjuryReport(injuries,[game.home.abbreviation,game.away.abbreviation])?ai:[])
   const projectedHome=Math.max(70,rawHome-hiImpact.points),projectedAway=Math.max(70,rawAway-aiImpact.points)
   const projectedMargin=projectedHome-projectedAway,projectedTotal=projectedHome+projectedAway
   const games=Math.min(hm!.gamesPlayed??0,am!.gamesPlayed??0)
@@ -128,7 +128,7 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
  const projectedHome=(projectedTotal+projectedMargin)/2,projectedAway=(projectedTotal-projectedMargin)/2
  const sample=Math.min(hs.length,as.length)
  const allInjuries=[...hi,...ai]
- const injuryRisk=injuryRiskLevel(injuries,allInjuries)
+ const injuryRisk=injuryRiskLevel(injuries,allInjuries,[game.home.abbreviation,game.away.abbreviation])
  // Confidence measures sample depth; injury-report verification is evaluated as a separate gate.
  const confidence:ModelResult['confidence']=sample>=8?'高':sample>=5?'中':'低'
  return {available:true,...empty,homeRecord:record(hs),awayRecord:record(as),homePpg:hpf,homeOppPpg:hpa,awayPpg:apf,awayOppPpg:apa,homeLast5:record(h5),awayLast5:record(a5),homeNet:net(hs),awayNet:net(as),projectedHome,projectedAway,projectedMargin,projectedTotal,homeWin:calibrateProbability(cdf(projectedMargin/12.2),calibrator),awayWin:1-calibrateProbability(cdf(projectedMargin/12.2),calibrator),confidence,sample,homeRestDays,awayRestDays,homeGamesLast3Days,awayGamesLast3Days,homeGamesLast5Days,awayGamesLast5Days,homeGamesLast7Days,awayGamesLast7Days,homeRoadStreak,awayRoadStreak,homeBackToBack,awayBackToBack,injuryRisk,homeSOS,awaySOS,homeInjuryImpact,awayInjuryImpact,homeImpactPlayers:hImpact.players,awayImpactPlayers:aImpact.players,homeInjuryCap:hImpact.cap,awayInjuryCap:aImpact.cap,homeEloRating,awayEloRating,eloMargin,totalTrend,totalStdDev,paceAdjustment}
