@@ -579,6 +579,9 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
        }
        if(existing.stage==='draft' && existing.analysisStatus!=='preliminary') existing.analysisStatus='preliminary'
       existing.modelVersion='recent-form-pace-elo-v2.4-walkforward-calibrated'
+      existing.homeInjuryImpact=rolling.homeInjuryImpact
+      existing.awayInjuryImpact=rolling.awayInjuryImpact
+      existing.injuryRisk=rolling.injuryRisk
       existing.confidence=rolling.confidence
       existing.marketRecommendationReadiness=reviewedMarkets.recommendationReadiness??{moneyline:false,spread:false,total:false}
       existing.refreshedAt=now.toISOString(); refreshed++
