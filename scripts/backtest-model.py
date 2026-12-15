@@ -529,6 +529,47 @@ def market_backtest(predictions, error_calibration=None):
             f'Only include games where each of the three highest-probability market directions is >= {threshold:.0%}; exploratory whole-game quality gate; PlaySport-only snapshots.'
         )
     result['gameLevelConfidenceFilter'] = confidence_filters
+    # Validate whole-game confidence gates out of sample on the untouched
+    # chronological holdout. A filter is not promoted on in-sample rates alone.
+    confidence_filter_walkforward = {}
+    baseline_holdout = baseline_row['test'] if baseline_row else None
+    for threshold in (0.52, 0.54, 0.56, 0.58):
+        train_filtered, test_filtered = {}, {}
+        for game_id in ordered_game_ids:
+            markets = candidates_by_game[game_id]
+            selected = {market: max(markets[market], key=lambda x: x['probability'])
+                        for market in ('h2h', 'spreads', 'totals')}
+            if min(item['probability'] for item in selected.values()) < threshold:
+                continue
+            if game_id in train_ids:
+                train_filtered[game_id] = selected
+            elif game_id in test_ids:
+                test_filtered[game_id] = selected
+        train_metrics = game_level_summary(
+            train_filtered,
+            f'Training half only; all three market probabilities >= {threshold:.0%}.'
+        )
+        test_metrics = game_level_summary(
+            test_filtered,
+            f'Untouched holdout half; all three market probabilities >= {threshold:.0%}.'
+        )
+        confidence_filter_walkforward[f'{threshold:.2f}'] = {
+            'trainingMetrics': train_metrics,
+            'holdoutMetrics': test_metrics,
+            'baselineHoldoutMetrics': baseline_holdout,
+            'holdoutBeatsBaselineAllThree': bool(
+                baseline_holdout and test_metrics['allThreeHitRate'] is not None
+                and baseline_holdout['allThreeHitRate'] is not None
+                and test_metrics['allThreeHitRate'] > baseline_holdout['allThreeHitRate']
+            ),
+            'holdoutBeatsBaselineAtLeastTwo': bool(
+                baseline_holdout and test_metrics['atLeastTwoHitRate'] is not None
+                and baseline_holdout['atLeastTwoHitRate'] is not None
+                and test_metrics['atLeastTwoHitRate'] > baseline_holdout['atLeastTwoHitRate']
+            ),
+            'minimumHoldoutSampleMet': test_metrics['decidedGamesExcludingPushes'] >= 20
+        }
+    result['gameLevelConfidenceFilterWalkForward'] = confidence_filter_walkforward
     ev_confidence_filters = {}
     for threshold in (0.52, 0.54, 0.56, 0.58, 0.60, 0.62):
         filtered_by_game = {}
