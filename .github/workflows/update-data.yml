@@ -7,6 +7,8 @@ on:
       - 'scripts/refresh-playsport-taiwan-odds.py'
       - 'scripts/update-analysis-data.py'
       - 'scripts/record-predictions.mts'
+      - 'scripts/record-football-predictions.mts'
+      - 'src/football.ts'
       - 'scripts/restore-private-datasets.py'
       - 'scripts/publish-private-datasets.py'
       - 'scripts/diagnose-totals.mts'
@@ -237,6 +239,9 @@ jobs:
           NBA_EDGE_FORCE_REVIEW_DATE: '2026-11-30'
           NBA_EDGE_FORCE_REVIEW_TAG: 'user-request-2026-11-29-full-review-v3'
         run: npx --yes tsx scripts/record-predictions.mts
+      - name: Freeze and publish each football fixture before its own kickoff
+        continue-on-error: true
+        run: npx --yes tsx scripts/record-football-predictions.mts
       - name: Diagnose every totals market against the independent model
         continue-on-error: true
         env:
@@ -254,6 +259,7 @@ jobs:
           SUPABASE_URL: https://hlbwnsndusuwbkqrvcig.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
+          DATASET_KEYS: odds,odds-history,team-form,injuries,rosters,team-metrics,prediction-ledger
         run: |
           if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
             echo "SUPABASE_SERVICE_ROLE_KEY is not configured; private dataset publishing is skipped."

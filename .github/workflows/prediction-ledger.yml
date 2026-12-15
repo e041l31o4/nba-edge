@@ -1,27 +1,7 @@
-name: NBA EDGE prediction ledger
+name: Football ledger maintenance (manual)
 # Manual full-slate rerun requested 2026-11-23: refresh tomorrow's analysis and preserve before/after changes.
 # Re-trigger settlement after a missed scheduled run; market results are written to the private ledger.
 on:
-  push:
-    branches: [main, master]
-    paths:
-      - '.github/workflows/prediction-ledger.yml'
-      - 'scripts/record-predictions.mts'
-      - 'scripts/restore-private-datasets.py'
-      - 'src/model.ts'
-      - 'src/lib/supabase.ts'
-      - 'src/lib/memberData.ts'
-      - 'src/predictionLedger.ts'
-      - 'src/dailySettlement.ts'
-      - 'scripts/test-daily-settlement.mts'
-      - 'scripts/record-football-predictions.mts'
-      - 'src/football.ts'
-      - 'public/data/team-form.json'
-      - 'public/data/injuries.json'
-      - 'public/data/backtest.json'
-      - 'public/data/odds.json'
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -55,13 +35,6 @@ jobs:
         run: npm install --no-package-lock
       - name: Verify daily final report grading logic
         run: npx --yes tsx scripts/test-daily-settlement.mts
-      - name: Capture pregame predictions and settle final scores
-        env:
-          NBA_EDGE_ODDS_REFRESH_SUCCESS: 'true'
-          NBA_EDGE_ANALYSIS_REFRESH_SUCCESS: 'true'
-          NBA_EDGE_FORCE_REVIEW_DATE: '2026-11-30'
-          NBA_EDGE_FORCE_REVIEW_TAG: 'member-picks-repair-2026-11-29-v1'
-        run: npx --yes tsx scripts/record-predictions.mts
       - name: Freeze and publish each football fixture before its own kickoff (no fixed release hour)
         env:
           SUPABASE_URL: https://hlbwnsndusuwbkqrvcig.supabase.co
@@ -72,6 +45,7 @@ jobs:
           SUPABASE_URL: https://hlbwnsndusuwbkqrvcig.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
+          DATASET_KEYS: prediction-ledger
         run: |
           if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
             echo "SUPABASE_SERVICE_ROLE_KEY is not configured; private dataset publishing is skipped."

@@ -12,7 +12,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: nba-edge-shared-dataset-writer
+  group: nba-edge-backtest-writer
   cancel-in-progress: false
 jobs:
   backtest:
@@ -30,6 +30,8 @@ jobs:
         env:
           SUPABASE_URL: https://hlbwnsndusuwbkqrvcig.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DATASET_KEYS: backtest
         run: |
           if grep -q '^VITE_MEMBERSHIP_ENABLED=true' .env.production; then
             python scripts/restore-private-datasets.py
