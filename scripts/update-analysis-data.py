@@ -398,6 +398,7 @@ try:
         seen_official_rows = set()
         submitted_teams = set()
         not_submitted_teams = set()
+        teams_with_player_rows = set()
         with pdfplumber.open('/tmp/nba-injury.pdf') as pdf_doc:
             for pdf_page in pdf_doc.pages:
                 page_width = pdf_page.width
@@ -454,21 +455,24 @@ try:
                         'athleteId': roster_info.get('athleteId'), 'position': roster_info.get('position'),
                         'sourceUrl': injury_url
                     })
+                    teams_with_player_rows.add(team_names[current_team])
+        submitted_teams.update(teams_with_player_rows)
+        not_submitted_teams.difference_update(teams_with_player_rows)
         team_report_status = {
             abbreviation: ('not_submitted' if abbreviation in not_submitted_teams else 'submitted' if abbreviation in submitted_teams else 'unknown')
             for abbreviation in team_names.values()
         }
         print('OFFICIAL_INJURY_PDF_DIAGNOSTIC', json.dumps({
             'url': injury_url, 'pdfCharacters': len(pdf_text),
-            'parsedPlayers': len(injuries), 'submittedTeams': sorted(submitted_teams),
+            'parsedPlayers': len(injuries), 'teamsWithPlayerRows': sorted(teams_with_player_rows), 'submittedTeams': sorted(submitted_teams),
             'notSubmittedTeams': sorted(not_submitted_teams),
             'unknownTeams': sorted(k for k,v in team_report_status.items() if v == 'unknown'),
             'preview': pdf_text[:350]
         }, ensure_ascii=False))
-        if len(injuries) >= 20:
+        if injuries:
             injury_source = 'NBA Official Injury Report'
         else:
-            print('Official injury report parser returned too few rows:', len(injuries))
+            print('Official injury report contained no parseable player rows; using ESPN fallback.')
             injuries = []
 except Exception as error:
     print('Official injury report unavailable:', str(error)[:160])
