@@ -61,7 +61,7 @@ function dynamicInjuryCap(rows:InjuryRow[]){
  const starBonus=keyPlayers.some(x=>Number(x.pointsPerGame??0)>=25)?2:0
  return Math.min(20,10+Math.max(0,keyPlayers.length-1)*2+starBonus)
 }
-function injuryImpact(rows:InjuryRow[]){const quantified=rows.filter(x=>!/g league|two-way|on assignment/i.test(x.detail??'')&&typeof x.pointsPerGame==='number'&&Number.isFinite(x.pointsPerGame)&&x.pointsPerGame!>0);const loss=quantified.reduce((sum,x)=>sum+(x.pointsPerGame??0)*absenceProbability(x.status)*replacementGap(x.minutesPerGame)*(typeof x.recentFormPresenceWeight==='number'&&Number.isFinite(x.recentFormPresenceWeight)?Math.max(0,Math.min(1,x.recentFormPresenceWeight)):1),0);const cap=dynamicInjuryCap(rows);return {points:Math.min(cap,loss),players:quantified.filter(x=>absenceProbability(x.status)>0).length,cap}}
+function injuryImpact(rows:InjuryRow[]){const quantified=rows.filter(x=>!/g league|two-way|on assignment/i.test(x.detail??'')&&typeof x.pointsPerGame==='number'&&Number.isFinite(x.pointsPerGame)&&x.pointsPerGame!>0);const loss=quantified.reduce((sum,x)=>sum+(x.pointsPerGame??0)*absenceProbability(x.status)*replacementGap(x.minutesPerGame)*(typeof x.recentFormPresenceWeight==='number'&&Number.isFinite(x.recentFormPresenceWeight)?Math.max(0,Math.min(1,x.recentFormPresenceWeight)):0.5),0);const cap=dynamicInjuryCap(rows);return {points:Math.min(cap,loss),players:quantified.filter(x=>absenceProbability(x.status)>0).length,cap}}
 export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:string};away:{id:string;abbreviation:string}},form:TeamFormData|null,injuries:InjuryData|null,calibrator?:ProbabilityCalibrator|null,teamMetrics?:TeamMetricsData|null):ModelResult{
  const resolveTeam=(id:string,abbr:string)=>form?.teams?.[String(id)] ?? Object.values(form?.teams??{}).find(row=>row.abbreviation?.toUpperCase()===abbr?.toUpperCase())
  const h=resolveTeam(game.home.id,game.home.abbreviation),a=resolveTeam(game.away.id,game.away.abbreviation)
@@ -80,7 +80,7 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
   const projectedMargin=projectedHome-projectedAway,projectedTotal=projectedHome+projectedAway
   const games=Math.min(hm!.gamesPlayed??0,am!.gamesPlayed??0)
   const injuryRisk=injuryRiskLevel(injuries,[...hi,...ai],[game.home.abbreviation,game.away.abbreviation])
-  const confidence:ModelResult['confidence']=games>=15?'中':'低'
+  const confidence:ModelResult['confidence']=injuryRisk==='待確認'?'低':injuryRisk==='偏高'?'低':games>=15?'中':'低'
   const p=calibrateProbability(cdf(projectedMargin/13),calibrator)
   return {...empty,available:true,reason:'近期樣本不足，已改用本季球隊攻防效率與節奏估算；此場信心等級下調。',homeRecord:'本季效率模型',awayRecord:'本季效率模型',homePpg:hm!.offensiveRating!*pace/100,homeOppPpg:hm!.defensiveRating!*pace/100,awayPpg:am!.offensiveRating!*pace/100,awayOppPpg:am!.defensiveRating!*pace/100,projectedHome,projectedAway,projectedMargin,projectedTotal,homeWin:p,awayWin:1-p,confidence,sample:games,injuryRisk,homeInjuryImpact:hiImpact.points,awayInjuryImpact:aiImpact.points,homeImpactPlayers:hiImpact.players,awayImpactPlayers:aiImpact.players,homeInjuryCap:hiImpact.cap,awayInjuryCap:aiImpact.cap,totalTrend:projectedTotal,totalStdDev:18.6,paceAdjustment:0}
  }
@@ -131,7 +131,7 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
  const allInjuries=[...hi,...ai]
  const injuryRisk=injuryRiskLevel(injuries,allInjuries,[game.home.abbreviation,game.away.abbreviation])
  // Confidence measures sample depth; injury-report verification is evaluated as a separate gate.
- const confidence:ModelResult['confidence']=sample>=8?'高':sample>=5?'中':'低'
+ const confidence:ModelResult['confidence']=injuryRisk==='待確認'?'低':injuryRisk==='偏高'?'中':sample>=8?'高':sample>=5?'中':'低'
  return {available:true,...empty,homeRecord:record(hs),awayRecord:record(as),homePpg:hpf,homeOppPpg:hpa,awayPpg:apf,awayOppPpg:apa,homeLast5:record(h5),awayLast5:record(a5),homeNet:net(hs),awayNet:net(as),projectedHome,projectedAway,projectedMargin,projectedTotal,homeWin:calibrateProbability(cdf(projectedMargin/12.2),calibrator),awayWin:1-calibrateProbability(cdf(projectedMargin/12.2),calibrator),confidence,sample,homeRestDays,awayRestDays,homeGamesLast3Days,awayGamesLast3Days,homeGamesLast5Days,awayGamesLast5Days,homeGamesLast7Days,awayGamesLast7Days,homeRoadStreak,awayRoadStreak,homeBackToBack,awayBackToBack,injuryRisk,homeSOS,awaySOS,homeInjuryImpact,awayInjuryImpact,homeImpactPlayers:hImpact.players,awayImpactPlayers:aImpact.players,homeInjuryCap:hImpact.cap,awayInjuryCap:aImpact.cap,homeEloRating,awayEloRating,eloMargin,totalTrend,totalStdDev,paceAdjustment}
 }
 export function coverProbability(projectedMargin:number,point:number,isHome:boolean,marginStdDev=11.8,marginMean=0){const margin=isHome?projectedMargin:-projectedMargin;const sigma=Math.max(8,Math.min(25,Number.isFinite(marginStdDev)?marginStdDev:14.6));const bias=Number.isFinite(marginMean)?marginMean:0;return cdf((margin+point+bias)/sigma)}

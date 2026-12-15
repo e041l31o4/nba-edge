@@ -591,28 +591,76 @@ def extract_player_averages(payload):
 # Estimate how much of a player's production is already represented in the team's recent-form baseline.
 # The production model weights last 10 games at 60% and last 5 at 40%.
 def extract_played_game_dates(payload):
-    labels = payload.get('labels') or payload.get('displayNames') or payload.get('names') or []
-    normalized = [re.sub(r'[^a-z0-9]', '', str(x).lower()) for x in labels]
-    minute_index = next((i for i, value in enumerate(normalized) if value in ('min', 'minutes', 'avgminutes')), None)
-    if minute_index is None:
-        return None
-    events = payload.get('events') or []
-    if isinstance(events, dict):
-        events = list(events.values())
-    if not isinstance(events, list):
-        return None
     played = set()
-    for event in events:
-        if not isinstance(event, dict):
-            continue
-        stats = event.get('stats') or event.get('statistics') or []
-        if not isinstance(stats, list) or minute_index >= len(stats):
-            continue
-        minutes = numeric_stat(stats[minute_index])
-        date = event.get('date') or event.get('gameDate')
-        if minutes is not None and minutes > 0 and isinstance(date, str) and len(date) >= 10:
-            played.add(date[:10])
-    return played
+    found_schema = False
+    def event_date(event):
+        date = event.get('date') or event.get('gameDate') or event.get('eventDate')
+        nested = event.get('event')
+        if not date and isinstance(nested, dict):
+            date = nested.get('date') or nested.get('gameDate')
+        competitions = event.get('competitions')
+        if not date and isinstance(competitions, list) and competitions and isinstance(competitions[0], dict):
+            date = competitions[0].get('date')
+        return date[:10] if isinstance(date, str) and len(date) >= 10 else None
+    def event_minutes(event, minute_index=None):
+        stats = event.get('stats') or event.get('statistics') or event.get('values') or []
+        minutes = None
+        if isinstance(stats, list):
+            if minute_index is not None and minute_index < len(stats):
+                minutes = numeric_stat(stats[minute_index])
+            if minutes is None:
+                for item in stats:
+                    if isinstance(item, dict):
+                        label = re.sub(r'[^a-z0-9]', '', str(item.get('name') or item.get('label') or item.get('displayName') or '').lower())
+                        if label in ('min', 'minutes', 'minutesplayed', 'avgminutes'):
+                            minutes = numeric_stat(item.get('value') if item.get('value') is not None else item.get('displayValue'))
+                            break
+        elif isinstance(stats, dict):
+            for key, value in stats.items():
+                label = re.sub(r'[^a-z0-9]', '', str(key).lower())
+                if label in ('min', 'minutes', 'minutesplayed', 'avgminutes'):
+                    minutes = numeric_stat(value)
+                    break
+        if minutes is None:
+            for key in ('minutes', 'min', 'minutesPlayed'):
+                if event.get(key) is not None:
+                    minutes = numeric_stat(event.get(key))
+                    break
+        return minutes
+    def walk(node, inherited_minute_index=None):
+        nonlocal found_schema
+        if isinstance(node, dict):
+            labels = node.get('labels') or node.get('displayNames') or node.get('names') or []
+            minute_index = inherited_minute_index
+            if isinstance(labels, list):
+                normalized = [re.sub(r'[^a-z0-9]', '', str(x).lower()) for x in labels]
+                local_index = next((i for i, value in enumerate(normalized) if value in ('min', 'minutes', 'avgminutes')), None)
+                if local_index is not None:
+                    minute_index = local_index
+            events = node.get('events') or node.get('eventLog') or []
+            if isinstance(events, dict):
+                events = list(events.values())
+            if isinstance(events, list) and events and minute_index is not None:
+                found_schema = True
+                for event in events:
+                    if isinstance(event, dict):
+                        minutes = event_minutes(event, minute_index)
+                        date = event_date(event)
+                        if minutes is not None and minutes > 0 and date:
+                            played.add(date)
+            if any(node.get(key) is not None for key in ('minutes', 'min', 'minutesPlayed')) and event_date(node):
+                found_schema = True
+                minutes = event_minutes(node, minute_index)
+                if minutes is not None and minutes > 0:
+                    played.add(event_date(node))
+            for key, value in node.items():
+                if key not in ('events', 'eventLog'):
+                    walk(value, minute_index)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item, inherited_minute_index)
+    walk(payload)
+    return played if found_schema else None
 
 team_form_by_abbr = {}
 for team_form in forms.values():
@@ -621,6 +669,7 @@ for team_form in forms.values():
         team_form_by_abbr[abbr] = team_form
 team_abbr_aliases = {'GS': 'GSW', 'SA': 'SAS', 'NO': 'NOP', 'NY': 'NYK', 'UTAH': 'UTA', 'PHO': 'PHX'}
 recent_presence_enriched = 0
+recent_presence_fallback = 0
 
 # Keep previously verified player averages when ESPN's athlete overview/stats endpoint is unavailable.
 previous_players = {}
@@ -639,62 +688,62 @@ for player in injuries:
     for field in ('pointsPerGame', 'minutesPerGame', 'reboundsPerGame', 'assistsPerGame', 'stealsPerGame', 'blocksPerGame', 'turnoversPerGame', 'usageRate', 'gamesPlayed'):
         if player.get(field) is None and previous.get(field) is not None:
             player[field] = previous[field]
+    status = str(player.get('status') or '').lower()
+    is_absent_or_uncertain = any(term in status for term in ('out', 'inactive', 'suspended', 'doubtful', 'questionable', 'game-time', 'day-to-day'))
     athlete_id = player.get('athleteId')
-    if not athlete_id:
-        continue
-    averages = extract_player_averages({})
-    overview_error = None
-    try:
-        overview = get(f'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{athlete_id}/overview')
-        averages = extract_player_averages(overview)
-    except Exception as error:
-        overview_error = str(error)[:100]
-
-    # Correct ESPN Web API v3 season-stat endpoint. The old site-v2
-    # /athletes/{id}/stats route returned 404 for every injury row.
-    if any(value is None for value in averages.values()):
+    if athlete_id:
+        overview_averages = extract_player_averages({})
+        overview_error = None
         try:
-            stats_url = (
-                f'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/'
-                f'athletes/{athlete_id}/stats?season={season}&seasontype=2'
-            )
-            stats_payload = get(stats_url)
-            fallback = extract_player_averages(stats_payload)
-            averages = {key: averages[key] if averages[key] is not None else fallback[key] for key in averages}
+            overview = get(f'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{athlete_id}/overview')
+            overview_averages = extract_player_averages(overview)
+        except Exception as error:
+            overview_error = str(error)[:100]
+        # Prefer the requested current regular-season split; overview can mix career and season categories.
+        stats_source = 'ESPN athlete overview fallback'
+        averages = overview_averages
+        try:
+            stats_url = f'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{athlete_id}/stats?season={season}&seasontype=2'
+            season_payload = get(stats_url)
+            season_averages = extract_player_averages(season_payload)
+            if any(season_averages.get(field) is not None for field in ('pointsPerGame', 'minutesPerGame')):
+                averages = {field: season_averages[field] if season_averages.get(field) is not None else overview_averages.get(field) for field in overview_averages}
+                stats_source = 'ESPN current-season regular-season stats'
         except Exception as error:
             if overview_error:
                 print('player stats unavailable', player.get('player'), 'overview:', overview_error, 'season stats:', str(error)[:100])
             else:
                 print('player season stats unavailable', player.get('player'), str(error)[:100])
-
-    player.update({key: value for key, value in averages.items() if value is not None})
-
-    # Only fetch gamelogs for meaningful current absences. Team last-10 dates let
-    # us discount injury points already reflected in recent team scoring.
-    status = str(player.get('status') or '').lower()
-    is_absent_or_uncertain = any(term in status for term in ('out', 'inactive', 'suspended', 'doubtful', 'questionable', 'game-time', 'day-to-day'))
-    is_rotation_player = float(player.get('pointsPerGame') or 0) >= 10 or float(player.get('minutesPerGame') or 0) >= 24
-    if is_absent_or_uncertain and is_rotation_player:
-        team_abbr = team_abbr_aliases.get(str(player.get('team') or '').upper(), str(player.get('team') or '').upper())
-        team_form = team_form_by_abbr.get(team_abbr)
-        team_games = (team_form or {}).get('last10') or []
-        if len(team_games) >= 5:
-            try:
-                gamelog = get(f'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{athlete_id}/gamelog?season={season}&seasontype=2')
-                played_dates = extract_played_game_dates(gamelog)
-                if played_dates is not None:
-                    last10_dates = [str(game.get('date') or '')[:10] for game in team_games[:10]]
-                    last5_dates = last10_dates[:5]
-                    played10 = sum(1 for date in last10_dates if date and date in played_dates)
-                    played5 = sum(1 for date in last5_dates if date and date in played_dates)
-                    weight10 = played10 / max(1, len(last10_dates))
-                    weight5 = played5 / max(1, len(last5_dates))
-                    player['recentFormPresenceWeight'] = round(0.6 * weight10 + 0.4 * weight5, 3)
-                    player['recentTeamGamesPlayed'] = played10
-                    player['recentTeamGamesSample'] = len(last10_dates)
-                    recent_presence_enriched += 1
-            except Exception as error:
-                print('player recent gamelog unavailable', player.get('player'), str(error)[:100])
+        player['statsSource'] = stats_source
+        player['statsSeason'] = season
+        player.update({key: value for key, value in averages.items() if value is not None})
+        is_rotation_player = float(player.get('pointsPerGame') or 0) >= 10 or float(player.get('minutesPerGame') or 0) >= 24
+        if is_absent_or_uncertain and is_rotation_player:
+            team_abbr = team_abbr_aliases.get(str(player.get('team') or '').upper(), str(player.get('team') or '').upper())
+            team_form = team_form_by_abbr.get(team_abbr)
+            team_games = (team_form or {}).get('last10') or []
+            if len(team_games) >= 5:
+                try:
+                    gamelog = get(f'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{athlete_id}/gamelog?season={season}&seasontype=2')
+                    played_dates = extract_played_game_dates(gamelog)
+                    if played_dates is not None:
+                        last10_dates = [str(game.get('date') or '')[:10] for game in team_games[:10]]
+                        last5_dates = last10_dates[:5]
+                        played10 = sum(1 for date in last10_dates if date and date in played_dates)
+                        played5 = sum(1 for date in last5_dates if date and date in played_dates)
+                        weight10 = played10 / max(1, len(last10_dates))
+                        weight5 = played5 / max(1, len(last5_dates))
+                        player['recentFormPresenceWeight'] = round(0.6 * weight10 + 0.4 * weight5, 3)
+                        player['recentTeamGamesPlayed'] = played10
+                        player['recentTeamGamesSample'] = len(last10_dates)
+                        player['recentFormPresenceSource'] = 'ESPN current-season gamelog'
+                        recent_presence_enriched += 1
+                except Exception as error:
+                    print('player recent gamelog unavailable', player.get('player'), str(error)[:100])
+    if is_absent_or_uncertain and (float(player.get('pointsPerGame') or 0) > 0 or float(player.get('minutesPerGame') or 0) > 0) and 'recentFormPresenceWeight' not in player:
+        player['recentFormPresenceWeight'] = 0.5
+        player['recentFormPresenceSource'] = 'conservative fallback; recent presence unavailable'
+        recent_presence_fallback += 1
 
 save('public/data/rosters.json', {
     'updatedAt': now.isoformat(),
@@ -713,6 +762,8 @@ print('INJURY_ENRICHMENT_DIAGNOSTIC', json.dumps({
     'withPPG': enriched_with_ppg,
     'withMPG': enriched_with_mpg,
     'recentFormPresenceEnriched': recent_presence_enriched,
+    'recentFormPresenceFallback': recent_presence_fallback,
+    'currentSeasonStats': sum(x.get('statsSource') == 'ESPN current-season regular-season stats' for x in injuries),
     'source': injury_source
 }, ensure_ascii=False))
 
