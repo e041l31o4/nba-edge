@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import pathlib
+import time
 import urllib.error
 import urllib.request
 
@@ -91,16 +92,33 @@ headers = {
 published = []
 for row in rows:
     body = json.dumps([row], ensure_ascii=False).encode("utf-8")
-    request = urllib.request.Request(url, data=body, method="POST", headers=headers)
-    try:
-        with urllib.request.urlopen(request, timeout=90) as response:
-            if response.status not in (200, 201, 204):
-                raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: HTTP {response.status}")
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode("utf-8", errors="replace")[:2000]
-        raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: HTTP {error.code}: {detail}") from error
-    except Exception as error:
-        raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: {type(error).__name__}: {error}") from error
+    # Large private ledgers can intermittently receive a Cloudflare 520 even
+    # when the same idempotent upsert succeeds for smaller datasets. Retry
+    # transient gateway/server errors; never retry validation or auth errors.
+    for attempt in range(3):
+        request = urllib.request.Request(url, data=body, method="POST", headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                if response.status not in (200, 201, 204):
+                    raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: HTTP {response.status}")
+            break
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", errors="replace")[:2000]
+            if error.code in (500, 502, 503, 504, 520) and attempt < 2:
+                delay = 5 * (2 ** attempt)
+                print(f"Transient Supabase HTTP {error.code} for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/3).")
+                time.sleep(delay)
+                continue
+            raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: HTTP {error.code}: {detail}") from error
+        except (urllib.error.URLError, TimeoutError) as error:
+            if attempt < 2:
+                delay = 5 * (2 ** attempt)
+                print(f"Transient Supabase network error for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/3): {error}")
+                time.sleep(delay)
+                continue
+            raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: {type(error).__name__}: {error}") from error
+        except Exception as error:
+            raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: {type(error).__name__}: {error}") from error
     published.append(row["dataset_key"])
     print(f"Published dataset: {row['dataset_key']}")
 
