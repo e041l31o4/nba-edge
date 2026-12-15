@@ -172,6 +172,7 @@ const makeMarketPicks=(event:any,prediction:any)=>{
     return [over,under].map(x=>{const isOver=x===over;const probability=totalProbability(prediction.projectedTotal,x.point!,isOver,marketErrorCalibration?.totalsValidated?marketErrorCalibration.totalStdDev:prediction.totalStdDev,marketErrorCalibration?.totalsValidated?marketErrorCalibration.totalMean:0);return {side:isOver?'over':'under',line:x.point!,price:x.price,probability,ev:decimalExpectedValue(probability,x.price)}})
   })).sort((x,y)=>y.ev-x.ev)
   // Model leans remain available regardless of formal recommendation readiness.
+  // Rebuild the next-slate snapshot only after the verified PlaySport Taiwan odds snapshot is present.
   // Formal picks additionally require market-specific walk-forward readiness, probability,
   // EV, non-low model confidence, and a verified/acceptable injury report for both teams.
   const commonRiskReady=prediction.confidence!=='低'&&(prediction.injuryRisk==='低'||prediction.injuryRisk==='中等')
