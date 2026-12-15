@@ -208,7 +208,7 @@ jobs:
           if not expected or not games or missing_games or unexpected_games or missing_markets or missing_history:
               raise SystemExit("The full slate does not have fresh PlaySport odds and timestamped history for all three markets; stopping before publishing.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("verified=true\\n")
+              output.write("verified=true\n")
           PY
       - name: Publish fresh odds and odds history to Supabase immediately
         if: steps.playsport_refresh.outcome == 'success'
