@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from playwright.async_api import async_playwright
 
 TAIPEI = ZoneInfo("Asia/Taipei")
-BASE = "https://www.playsport.cc/predict/games?allianceid=3&from=header&type=p&gamedate={target}"
+BASE = "https://www.playsport.cc/predict/games?allianceid=3&type=p&from=header"
 SOURCE = 'Taiwan Sports Lottery odds via PlaySport "運彩盤" column (third-party display)'
 BOOK = '台灣運彩（玩運彩「運彩盤」欄位；第三方資料呈現）'
 
@@ -143,8 +143,9 @@ async def read_page(target_date):
         page = await browser.new_page(locale="zh-TW",timezone_id="Asia/Taipei",
             viewport={"width":1440,"height":1200},
             user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
-        url = BASE.format(target=target_date.strftime("%Y%m%d"))
-        response = await page.goto(url,wait_until="domcontentloaded",timeout=45000)
+        await page.set_extra_http_headers({"Referer":"https://www.playsport.cc/","Accept-Language":"zh-TW,zh;q=0.9,en;q=0.8"})
+        await page.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+        response = await page.goto(BASE,wait_until="domcontentloaded",timeout=45000)
         try:
             await page.wait_for_load_state("networkidle",timeout=10000)
         except Exception:
