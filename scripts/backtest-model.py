@@ -324,6 +324,8 @@ def market_backtest(predictions, error_calibration=None):
         odds_by_game.setdefault(gid, []).append(row)
     result = {}
     lean_by_game = {}
+    probability_lean_by_game = {}
+    qualified_by_game = {}
     for market in ('h2h', 'spreads', 'totals'):
         bets = []
         for pred in predictions:
@@ -371,8 +373,11 @@ def market_backtest(predictions, error_calibration=None):
             # Keep the strongest direction for each market as a separate game-level audit.
             # This is intentionally distinct from the formal EV-qualified bet sample below.
             if candidates:
+                game_id = str(pred.get('gameId'))
                 best_lean = max(candidates, key=lambda x: x['ev'])
-                lean_by_game.setdefault(str(pred.get('gameId')), {})[market] = best_lean
+                best_probability_lean = max(candidates, key=lambda x: x['probability'])
+                lean_by_game.setdefault(game_id, {})[market] = best_lean
+                probability_lean_by_game.setdefault(game_id, {})[market] = best_probability_lean
             # Match the formal production probability/EV gates. Historical
             # injury verification and confidence cannot be reconstructed here.
             qualified = [candidate for candidate in candidates
@@ -381,6 +386,7 @@ def market_backtest(predictions, error_calibration=None):
             if qualified:
                 pick = max(qualified, key=lambda x: x['ev'])
                 bets.append(pick)
+                qualified_by_game.setdefault(str(pred.get('gameId')), {})[market] = pick
         decided = [b for b in bets if b['actual'] != 0.5]
         wins = sum(1 for b in decided if b['actual'] == 1)
         pushes = len(bets)-len(decided)
@@ -388,32 +394,39 @@ def market_backtest(predictions, error_calibration=None):
         n = len(bets)
         result[market] = {
             'sampleSize':n,'decided':len(decided),'wins':wins,'losses':len(decided)-wins,'pushes':pushes,
-            'hitRate': round(wins/len(decided),5) if decided else None,
-            'roi': round(profit/n,5) if n else None,
-            'netUnits': round(profit,3),
-            'averageEV': round(avg([b['ev'] for b in bets]),5) if bets else None,
-            'method':'每場僅取開賽前最後一筆台灣運彩快照；僅選擇模型機率至少54%、EV至少+2.5%的方向；歷史傷兵官方確認與信心門檻無法重建，故不計入此回測；固定每注1單位，不含手續費與盤口滑價。正式推薦另須該市場至少50個有效樣本、命中率至少55%、ROI至少+2%，未達標只顯示觀察方向、不列會員推薦。'
+            'hitRate': round(wins/len(decided),5) if deci    # Compare three selection policies against the user's per-game objective:
+    # (1) highest EV direction, (2) highest model-probability direction, and
+    # (3) only markets that also clear the formal probability/EV gates.
+    def game_level_summary(by_game, method):
+        complete = [row for row in by_game.values()
+                    if all(market in row for market in ('h2h', 'spreads', 'totals'))]
+        decided = [row for row in complete
+                   if all(row[market]['actual'] != 0.5 for market in ('h2h', 'spreads', 'totals'))]
+        hit_counts = [sum(1 for market in ('h2h', 'spreads', 'totals') if row[market]['actual'] == 1)
+                      for row in decided]
+        return {
+            'completeMarketGames': len(complete),
+            'decidedGamesExcludingPushes': len(decided),
+            'allThreeHitCount': hit_counts.count(3),
+            'allThreeHitRate': round(hit_counts.count(3) / len(decided), 5) if decided else None,
+            'atLeastTwoHitCount': sum(1 for count in hit_counts if count >= 2),
+            'atLeastTwoHitRate': round(sum(1 for count in hit_counts if count >= 2) / len(decided), 5) if decided else None,
+            'averageMarketsHit': round(avg(hit_counts), 5) if hit_counts else None,
+            'hitDistribution': {f'{count}/3': hit_counts.count(count) for count in range(4)},
+            'method': method
         }
-    # Evaluate the user's actual objective: three independent market directions per game.
-    # Exclude games without all three historical markets and separately exclude pushes.
-    complete_market_games = [row for row in lean_by_game.values()
-                             if all(market in row for market in ('h2h', 'spreads', 'totals'))]
-    decided_games = [row for row in complete_market_games
-                     if all(row[market]['actual'] != 0.5 for market in ('h2h', 'spreads', 'totals'))]
-    hit_counts = [sum(1 for market in ('h2h', 'spreads', 'totals') if row[market]['actual'] == 1)
-                  for row in decided_games]
-    distribution = {f'{count}/3': hit_counts.count(count) for count in range(4)}
-    result['gameLevel'] = {
-        'completeMarketGames': len(complete_market_games),
-        'decidedGamesExcludingPushes': len(decided_games),
-        'allThreeHitCount': hit_counts.count(3),
-        'allThreeHitRate': round(hit_counts.count(3) / len(decided_games), 5) if decided_games else None,
-        'atLeastTwoHitCount': sum(1 for count in hit_counts if count >= 2),
-        'atLeastTwoHitRate': round(sum(1 for count in hit_counts if count >= 2) / len(decided_games), 5) if decided_games else None,
-        'averageMarketsHit': round(avg(hit_counts), 5) if hit_counts else None,
-        'hitDistribution': distribution,
-        'method': 'For each game, independently choose the highest-EV available direction in each market before applying formal recommendation gates. Only games with all three historical Taiwan Sports Lottery markets are included; games with any push are excluded from hit-rate denominators. This is a direction-quality audit, not a record of formal member recommendations.'
-    }
+    result['gameLevel'] = game_level_summary(
+        lean_by_game,
+        'For each game, independently choose the highest-EV direction in each market before formal recommendation gates. Includes only games with all three historical Taiwan Sports Lottery markets; excludes any game with a push from hit-rate denominators.'
+    )
+    result['gameLevelProbability'] = game_level_summary(
+        probability_lean_by_game,
+        'For each game, independently choose the direction with the highest model probability in each market, regardless of EV. Includes only games with all three historical Taiwan Sports Lottery markets; excludes any game with a push from hit-rate denominators.'
+    )
+    result['gameLevelQualified'] = game_level_summary(
+        qualified_by_game,
+        'For each game, include a market only when its best-EV direction meets probability >=54% and EV >=+2.5%. The three-market sample includes only games where all three markets qualify; excludes any game with a push.'
+    )
     return result
 
 now = datetime.datetime.now(datetime.timezone.utc)
