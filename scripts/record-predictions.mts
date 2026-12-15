@@ -148,7 +148,7 @@ const makeMarketPicks=(event:any,prediction:any)=>{
   const eventStart=Date.parse(String(event.date??''))
   const oddsGame=oddsPayload?.games?.find(g=>g.home_team.toLowerCase()===homeName&&g.away_team.toLowerCase()===awayName&&Number.isFinite(Date.parse(g.commence_time))&&Math.abs(Date.parse(g.commence_time)-eventStart)<60_000)
   // Only use the Taiwan Sports Lottery "運彩盤" market; never mix foreign books.
-  const books=oddsRefreshSucceeded?(oddsGame?.bookmakers??[]).filter(b=>b.title==='台灣運彩（玩運彩「運彩盤」欄位；第三方資料呈現）'):[]
+  const books=oddsRefreshSucceeded?(oddsGame?.bookmakers??[]).filter(b=>b.title.includes('台灣運彩')&&b.title.includes('玩運彩')&&b.title.includes('運彩盤')):[]
   const matches=(name:string,target:string)=>{const n=name.toLowerCase().replace(/[^a-z]/g,''),t=target.toLowerCase().replace(/[^a-z]/g,'');return n===t||n.includes(t)||t.includes(n)}
   const h2hRows=books.flatMap(b=>b.markets.filter(m=>m.key==='h2h').flatMap(m=>m.outcomes.map(o=>({...o,book:b.title}))))
   const h2hCandidates=h2hRows.flatMap(x=>{
