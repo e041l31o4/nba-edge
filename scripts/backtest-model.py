@@ -329,7 +329,8 @@ def market_backtest(predictions, error_calibration=None):
     for market in ('h2h', 'spreads', 'totals'):
         bets = []
         for pred in predictions:
-            snapshots = odds_by_game.get(str(pred.get('gameId')), [])
+            game_id = str(pred.get('gameId'))
+            snapshots = odds_by_game.get(game_id, [])
             if not snapshots: continue
             snap = max(snapshots, key=lambda x: x.get('capturedAt',''))
             books = snap.get('bookmakers') or []
@@ -370,23 +371,21 @@ def market_backtest(predictions, error_calibration=None):
                             candidates.append({'probability':prob,'price':price,'ev':ev,'actual':actual,'line':line,'side':outcome.get('name')})
                         except (TypeError, ValueError, KeyError):
                             continue
-            # Keep the strongest direction for each market as a separate game-level audit.
-            # This is intentionally distinct from the formal EV-qualified bet sample below.
+            # Audit two different objectives separately: highest EV versus highest hit probability.
             if candidates:
-                game_id = str(pred.get('gameId'))
-                best_lean = max(candidates, key=lambda x: x['ev'])
-                best_probability_lean = max(candidates, key=lambda x: x['probability'])
-                lean_by_game.setdefault(game_id, {})[market] = best_lean
-                probability_lean_by_game.setdefault(game_id, {})[market] = best_probability_lean
-            # Match the formal production probability/EV gates. Historical
-            # injury verification and confidence cannot be reconstructed here.
+                best_ev = max(candidates, key=lambda x: x['ev'])
+                best_probability = max(candidates, key=lambda x: x['probability'])
+                lean_by_game.setdefault(game_id, {})[market] = best_ev
+                probability_lean_by_game.setdefault(game_id, {})[market] = best_probability
+            # Match the formal production probability/EV gates. Historical injury verification
+            # and confidence cannot be reconstructed here.
             qualified = [candidate for candidate in candidates
                          if math.isfinite(candidate['ev']) and candidate['ev'] >= 0.025
                          and math.isfinite(candidate['probability']) and candidate['probability'] >= 0.54]
             if qualified:
                 pick = max(qualified, key=lambda x: x['ev'])
                 bets.append(pick)
-                qualified_by_game.setdefault(str(pred.get('gameId')), {})[market] = pick
+                qualified_by_game.setdefault(game_id, {})[market] = pick
         decided = [b for b in bets if b['actual'] != 0.5]
         wins = sum(1 for b in decided if b['actual'] == 1)
         pushes = len(bets)-len(decided)
@@ -394,25 +393,29 @@ def market_backtest(predictions, error_calibration=None):
         n = len(bets)
         result[market] = {
             'sampleSize':n,'decided':len(decided),'wins':wins,'losses':len(decided)-wins,'pushes':pushes,
-            'hitRate': round(wins/len(decided),5) if deci    # Compare three selection policies against the user's per-game objective:
-    # (1) highest EV direction, (2) highest model-probability direction, and
-    # (3) only markets that also clear the formal probability/EV gates.
+            'hitRate': round(wins/len(decided),5) if decided else None,
+            'roi': round(profit/n,5) if n else None,
+            'netUnits': round(profit,3),
+            'averageEV': round(avg([b['ev'] for b in bets]),5) if bets else None,
+            'method':'每場僅取開賽前最後一筆台灣運彩快照；僅選擇模型機率至少54%、EV至少+2.5%的方向；歷史傷兵官方確認與信心門檻無法重建，故不計入此回測；固定每注1單位，不含手續費與盤口滑價。正式推薦另須該市場至少50個有效樣本、命中率至少55%、ROI至少+2%，未達標只顯示觀察方向、不列會員推薦。'
+        }
     def game_level_summary(by_game, method):
         complete = [row for row in by_game.values()
                     if all(market in row for market in ('h2h', 'spreads', 'totals'))]
-        decided = [row for row in complete
-                   if all(row[market]['actual'] != 0.5 for market in ('h2h', 'spreads', 'totals'))]
+        decided_games = [row for row in complete
+                         if all(row[market]['actual'] != 0.5 for market in ('h2h', 'spreads', 'totals'))]
         hit_counts = [sum(1 for market in ('h2h', 'spreads', 'totals') if row[market]['actual'] == 1)
-                      for row in decided]
+                      for row in decided_games]
+        distribution = {f'{count}/3': hit_counts.count(count) for count in range(4)}
         return {
             'completeMarketGames': len(complete),
-            'decidedGamesExcludingPushes': len(decided),
+            'decidedGamesExcludingPushes': len(decided_games),
             'allThreeHitCount': hit_counts.count(3),
-            'allThreeHitRate': round(hit_counts.count(3) / len(decided), 5) if decided else None,
+            'allThreeHitRate': round(hit_counts.count(3) / len(decided_games), 5) if decided_games else None,
             'atLeastTwoHitCount': sum(1 for count in hit_counts if count >= 2),
-            'atLeastTwoHitRate': round(sum(1 for count in hit_counts if count >= 2) / len(decided), 5) if decided else None,
+            'atLeastTwoHitRate': round(sum(1 for count in hit_counts if count >= 2) / len(decided_games), 5) if decided_games else None,
             'averageMarketsHit': round(avg(hit_counts), 5) if hit_counts else None,
-            'hitDistribution': {f'{count}/3': hit_counts.count(count) for count in range(4)},
+            'hitDistribution': distribution,
             'method': method
         }
     result['gameLevel'] = game_level_summary(
