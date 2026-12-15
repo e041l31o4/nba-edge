@@ -453,6 +453,67 @@ def market_backtest(predictions, error_calibration=None):
         )
         for weight, by_game in market_blend_by_game.items()
     }
+    # Tune market-prior weights on the first chronological half, then report
+    # untouched second-half results. This prevents choosing a blend on the same
+    # games used to claim improvement.
+    blend_weights = (0.0, 0.25, 0.5, 0.75, 1.0)
+    ordered_game_ids = []
+    for prediction in predictions:
+        gid = str(prediction.get('gameId') or '')
+        if gid in candidates_by_game and gid not in ordered_game_ids:
+            if all(market in candidates_by_game[gid] for market in ('h2h', 'spreads', 'totals')):
+                ordered_game_ids.append(gid)
+    split_index = len(ordered_game_ids) // 2
+    train_ids, test_ids = set(ordered_game_ids[:split_index]), set(ordered_game_ids[split_index:])
+    blend_grid = []
+    for ml_weight in blend_weights:
+        for spread_weight in blend_weights:
+            for total_weight in blend_weights:
+                weights = {'h2h': ml_weight, 'spreads': spread_weight, 'totals': total_weight}
+                selected_by_game = {}
+                for gid in ordered_game_ids:
+                    selected_by_game[gid] = {}
+                    for market, weight in weights.items():
+                        selected_by_game[gid][market] = max(
+                            candidates_by_game[gid][market],
+                            key=lambda candidate: weight*candidate['probability'] + (1-weight)*candidate['marketProbability']
+                        )
+                train_rows = {gid: row for gid, row in selected_by_game.items() if gid in train_ids}
+                test_rows = {gid: row for gid, row in selected_by_game.items() if gid in test_ids}
+                blend_grid.append({
+                    'weights': weights,
+                    'train': game_level_summary(train_rows, 'Chronological training half only.'),
+                    'test': game_level_summary(test_rows, 'Untouched chronological holdout half.')
+                })
+    baseline_row = next((row for row in blend_grid
+                         if row['weights'] == {'h2h': 1.0, 'spreads': 1.0, 'totals': 1.0}), None)
+    best_train_row = max(
+        blend_grid,
+        key=lambda row: (
+            row['train']['allThreeHitRate'] if row['train']['allThreeHitRate'] is not None else -1,
+            row['train']['atLeastTwoHitRate'] if row['train']['atLeastTwoHitRate'] is not None else -1,
+            row['train']['averageMarketsHit'] if row['train']['averageMarketsHit'] is not None else -1
+        )
+    ) if blend_grid else None
+    result['gameLevelMarketBlendWalkForward'] = {
+        'chronologicalGames': len(ordered_game_ids),
+        'trainingGames': len(train_ids),
+        'holdoutGames': len(test_ids),
+        'selectedWeights': best_train_row['weights'] if best_train_row else None,
+        'trainingMetrics': best_train_row['train'] if best_train_row else None,
+        'holdoutMetrics': best_train_row['test'] if best_train_row else None,
+        'baselineWeights': baseline_row['weights'] if baseline_row else None,
+        'baselineTrainingMetrics': baseline_row['train'] if baseline_row else None,
+        'baselineHoldoutMetrics': baseline_row['test'] if baseline_row else None,
+        'holdoutBeatsBaselineAllThree': bool(best_train_row and baseline_row and
+            best_train_row['test']['allThreeHitRate'] is not None and baseline_row['test']['allThreeHitRate'] is not None and
+            best_train_row['test']['allThreeHitRate'] > baseline_row['test']['allThreeHitRate']),
+        'holdoutBeatsBaselineAtLeastTwo': bool(best_train_row and baseline_row and
+            best_train_row['test']['atLeastTwoHitRate'] is not None and baseline_row['test']['atLeastTwoHitRate'] is not None and
+            best_train_row['test']['atLeastTwoHitRate'] > baseline_row['test']['atLeastTwoHitRate']),
+        'gridSize': len(blend_grid),
+        'policy': 'Weights are selected only on the first chronological half by 3/3 hit rate, then at-least-2/3 and average markets hit as tie-breakers. The second half is untouched holdout. Exploratory only; do not promote unless both all-three and at-least-two improve on holdout with adequate sample size.'
+    }
     confidence_filters = {}
     for threshold in (0.52, 0.54, 0.56, 0.58, 0.60, 0.62, 0.65):
         filtered_by_game = {}
