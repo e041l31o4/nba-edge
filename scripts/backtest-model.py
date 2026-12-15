@@ -570,6 +570,54 @@ def market_backtest(predictions, error_calibration=None):
             'minimumHoldoutSampleMet': test_metrics['decidedGamesExcludingPushes'] >= 20
         }
     result['gameLevelConfidenceFilterWalkForward'] = confidence_filter_walkforward
+    # Repeat the holdout test using the same highest-EV direction selection
+    # used by production leans, rather than highest probability alone.
+    ev_selected_by_game = {}
+    for game_id in ordered_game_ids:
+        markets = candidates_by_game[game_id]
+        ev_selected_by_game[game_id] = {
+            market: max(markets[market], key=lambda x: x['ev'])
+            for market in ('h2h', 'spreads', 'totals')
+        }
+    ev_baseline_holdout = game_level_summary(
+        {gid: row for gid, row in ev_selected_by_game.items() if gid in test_ids},
+        'Untouched holdout; production-equivalent highest-EV direction per market, no whole-game filter.'
+    )
+    ev_confidence_filter_walkforward = {}
+    for threshold in (0.52, 0.54, 0.56, 0.58):
+        train_filtered, test_filtered = {}, {}
+        for game_id, selected in ev_selected_by_game.items():
+            if min(item['probability'] for item in selected.values()) < threshold:
+                continue
+            if game_id in train_ids:
+                train_filtered[game_id] = selected
+            elif game_id in test_ids:
+                test_filtered[game_id] = selected
+        train_metrics = game_level_summary(
+            train_filtered,
+            f'Training half only; production highest-EV directions all >= {threshold:.0%}.'
+        )
+        test_metrics = game_level_summary(
+            test_filtered,
+            f'Untouched holdout; production highest-EV directions all >= {threshold:.0%}.'
+        )
+        ev_confidence_filter_walkforward[f'{threshold:.2f}'] = {
+            'trainingMetrics': train_metrics,
+            'holdoutMetrics': test_metrics,
+            'baselineHoldoutMetrics': ev_baseline_holdout,
+            'holdoutBeatsBaselineAllThree': bool(
+                ev_baseline_holdout and test_metrics['allThreeHitRate'] is not None
+                and ev_baseline_holdout['allThreeHitRate'] is not None
+                and test_metrics['allThreeHitRate'] > ev_baseline_holdout['allThreeHitRate']
+            ),
+            'holdoutBeatsBaselineAtLeastTwo': bool(
+                ev_baseline_holdout and test_metrics['atLeastTwoHitRate'] is not None
+                and ev_baseline_holdout['atLeastTwoHitRate'] is not None
+                and test_metrics['atLeastTwoHitRate'] > ev_baseline_holdout['atLeastTwoHitRate']
+            ),
+            'minimumHoldoutSampleMet': test_metrics['decidedGamesExcludingPushes'] >= 20
+        }
+    result['gameLevelEVConfidenceFilterWalkForward'] = ev_confidence_filter_walkforward
     ev_confidence_filters = {}
     for threshold in (0.52, 0.54, 0.56, 0.58, 0.60, 0.62):
         filtered_by_game = {}
