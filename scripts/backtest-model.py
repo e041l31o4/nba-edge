@@ -468,6 +468,21 @@ def market_backtest(predictions, error_calibration=None):
             f'Only include games where each of the three highest-probability market directions is >= {threshold:.0%}; exploratory whole-game quality gate; PlaySport-only snapshots.'
         )
     result['gameLevelConfidenceFilter'] = confidence_filters
+    ev_confidence_filters = {}
+    for threshold in (0.52, 0.54, 0.56, 0.58, 0.60, 0.62):
+        filtered_by_game = {}
+        for game_id, markets in candidates_by_game.items():
+            if not all(market in markets for market in ('h2h', 'spreads', 'totals')):
+                continue
+            selected = {market: max(markets[market], key=lambda x: x['ev'])
+                        for market in ('h2h', 'spreads', 'totals')}
+            if min(item['probability'] for item in selected.values()) >= threshold:
+                filtered_by_game[game_id] = selected
+        ev_confidence_filters[f'{threshold:.2f}'] = game_level_summary(
+            filtered_by_game,
+            f'Only include games where each highest-EV direction also has model probability >= {threshold:.0%}; PlaySport-only snapshots.'
+        )
+    result['gameLevelEVConfidenceFilter'] = ev_confidence_filters
     return result
 
 now = datetime.datetime.now(datetime.timezone.utc)
