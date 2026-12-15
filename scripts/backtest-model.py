@@ -392,12 +392,12 @@ def market_backtest(predictions, error_calibration=None):
 
 now = datetime.datetime.now(datetime.timezone.utc)
 current_season_end_year = now.year if now.month >= 7 else now.year - 1
-# Compare the production 60/40 recent-form blend with a less momentum-heavy
-# 80/20 candidate using identical chronological game samples.
+# Compare the 60/40 baseline, 80/20 candidate, and the exact live formula (80/20 + 25% Elo)
+# on identical chronological samples so backtest and production cannot silently diverge.
 current_season_games = fetch_season(current_season_end_year + 1)
 current_season_predictions = run_walk_forward(current_season_games, 0.6) if current_season_games else []
 current_season_candidate = run_walk_forward(current_season_games, 0.8) if current_season_games else []
-current_season_elo_candidate = run_walk_forward(current_season_games, 0.6, 0.25) if current_season_games else []
+current_season_elo_candidate = run_walk_forward(current_season_games, 0.8, 0.25) if current_season_games else []
 season_years = list(range(current_season_end_year - 2, current_season_end_year + 1))
 season_results = []
 all_predictions = []
@@ -416,7 +416,7 @@ for season_year in season_years:
         continue
     predictions = run_walk_forward(games, 0.6)
     candidate_predictions = run_walk_forward(games, 0.8)
-    elo_predictions = run_walk_forward(games, 0.6, 0.25)
+    elo_predictions = run_walk_forward(games, 0.8, 0.25)
     if len(predictions) < 300 or len(candidate_predictions) != len(predictions) or len(elo_predictions) != len(predictions):
         print('Skipping insufficient or mismatched prediction season', season_year, 'predictions:', len(predictions), len(candidate_predictions))
         continue
@@ -551,16 +551,44 @@ elo_improves = bool(elo_metrics['winnerAccuracy'] is not None and v1_metrics['wi
                     and elo_metrics['winnerAccuracy'] > v1_metrics['winnerAccuracy']
                     and elo_metrics['brierScore'] is not None and v1_metrics['brierScore'] is not None
                     and elo_metrics['brierScore'] < v1_metrics['brierScore'])
-production_metrics = elo_metrics if elo_improves else candidate_metrics
-production_market_backtest = elo_market_backtest if elo_improves else candidate_market_backtest
-production_market_error_calibration = elo_market_error_calibration if elo_improves else candidate_market_error_calibration
-production_calibrator = fit_platt(elo_calibration_training + current_season_elo_candidate) if elo_improves else fit_platt(candidate_calibration_training + current_season_candidate)
+if elo_improves:
+    production_metrics = elo_metrics
+    production_market_backtest = elo_market_backtest
+    production_market_error_calibration = elo_market_error_calibration
+    production_calibrator = fit_platt(elo_calibration_training + current_season_elo_candidate)
+    production_current_season_metrics = metrics(current_season_elo_candidate)
+    production_calibration_training_samples = len(elo_calibration_training) + len(current_season_elo_candidate)
+    production_calibration = calibration(all_elo_predictions)
+    production_calibrated_predictions = elo_calibrated_predictions
+    production_model_variant = 'eloCandidate'
+elif candidate_improves:
+    production_metrics = candidate_metrics
+    production_market_backtest = candidate_market_backtest
+    production_market_error_calibration = candidate_market_error_calibration
+    production_calibrator = fit_platt(candidate_calibration_training + current_season_candidate)
+    production_current_season_metrics = metrics(current_season_candidate)
+    production_calibration_training_samples = len(candidate_calibration_training) + len(current_season_candidate)
+    production_calibration = calibration(all_candidate_predictions)
+    production_calibrated_predictions = candidate_calibrated_predictions
+    production_model_variant = 'candidateV2'
+else:
+    # Honor the documented promotion rule: if no candidate improves both accuracy
+    # and Brier on identical walk-forward samples, keep the validated baseline.
+    production_metrics = v1_metrics
+    production_market_backtest = current_market_backtest
+    production_market_error_calibration = baseline_market_error_calibration
+    production_calibrator = fit_platt(calibration_training + current_season_predictions)
+    production_current_season_metrics = metrics(current_season_predictions)
+    production_calibration_training_samples = len(calibration_training) + len(current_season_predictions)
+    production_calibration = calibration(all_predictions)
+    production_calibrated_predictions = calibrated_predictions
+    production_model_variant = 'baseline'
 result = {
     'updatedAt': now.isoformat(),
     'source': 'ESPN completed regular-season schedules',
     'seasons': [row['season'] for row in season_results],
-    'method': 'Three-season walk-forward: each game is predicted only from games completed earlier in that same season; current result is appended after prediction. Production candidate includes a 25% Elo margin blend when it improves both accuracy and Brier.',
-    'modelVersion': 'recent-form-pace-elo-v2.4-walkforward-calibrated' if elo_improves else 'recent-form-pace-v2.3-walkforward-calibrated',
+    'method': 'Three-season walk-forward: each game is predicted only from earlier completed games in that season. The Elo candidate now matches the live formula exactly: 80% last-10 / 20% last-5 scoring blend plus 25% Elo margin. Production promotion requires both higher winner accuracy and lower Brier; otherwise baseline is retained.',
+    'modelVersion': 'recent-form-pace-elo-v2.5-live-formula-walkforward-calibrated' if production_model_variant == 'eloCandidate' else 'recent-form-pace-v2.4-80-20-walkforward-calibrated' if production_model_variant == 'candidateV2' else 'recent-form-pace-v1-walkforward-calibrated',
     'sampleSize': len(all_predictions),
     'metrics': production_metrics,
     'baselineMetrics': v1_metrics,
@@ -571,7 +599,7 @@ result = {
     'modelComparison': {
         'baseline': {'version': 'recent-form-pace-v1 (60% last-10 / 40% last-5)', 'metrics': v1_metrics},
         'candidateV2': {'version': 'recent-form-pace-v2-candidate (80% last-10 / 20% last-5)', 'metrics': candidate_metrics},
-        'eloCandidate': {'version': 'recent-form-pace-v2-elo-25pct', 'metrics': elo_metrics},
+        'eloCandidate': {'version': 'recent-form-pace-v2-elo-25pct (80/20 recent form + 25% Elo)', 'metrics': elo_metrics},
         'candidateImprovesBothAccuracyAndBrier': candidate_improves,
         'eloCandidateImprovesBothAccuracyAndBrier': elo_improves,
         'decision': 'eloCandidate-selected-for-live-integration' if elo_improves else 'candidateV2-selected' if candidate_improves else 'keep-baseline; candidates-not-proven-better',
@@ -583,26 +611,26 @@ result = {
         'season': f'{current_season_end_year}-{str(current_season_end_year + 1)[-2:]}',
         'completedGames': len(current_season_games),
         'predictionSample': len(current_season_predictions),
-        'metrics': metrics(current_season_elo_candidate) if elo_improves else metrics(current_season_candidate),
+        'metrics': production_current_season_metrics,
         'baselineMetrics': metrics(current_season_predictions),
         'candidateV2Metrics': metrics(current_season_candidate),
         'eloCandidateMetrics': metrics(current_season_elo_candidate),
         'eloMarketBacktest': elo_market_backtest,
         'eloMarketErrorCalibration': elo_market_error_calibration,
         'calibrator': production_calibrator,
-        'calibrationTrainingSamples': (len(elo_calibration_training) + len(current_season_elo_candidate)) if elo_improves else (len(candidate_calibration_training) + len(current_season_candidate)),
+        'calibrationTrainingSamples': production_calibration_training_samples,
         'marketErrorCalibration': production_market_error_calibration
     },
     'seasonResults': season_results,
-    'calibration': calibration(all_elo_predictions) if elo_improves else calibration(all_candidate_predictions),
+    'calibration': production_calibration,
     'baselineCalibration': calibration(all_predictions),
     'calibrationEvaluation': {
         'method': 'Regularized Platt scaling; each season is calibrated only with predictions from earlier seasons. The first season is excluded because no prior-season training data exists.',
         'trainingPolicy': 'strictly chronological; no same-season outcomes are used to fit that season calibrator',
-        'sampleSize': len(elo_calibrated_predictions) if elo_improves else len(candidate_calibrated_predictions),
-        'rawMetrics': probability_metrics(elo_calibrated_predictions, 'homeWin') if elo_improves and elo_calibrated_predictions else probability_metrics(candidate_calibrated_predictions, 'homeWin') if candidate_calibrated_predictions else None,
-        'calibratedMetrics': probability_metrics(elo_calibrated_predictions, 'calibratedHomeWin') if elo_improves and elo_calibrated_predictions else probability_metrics(candidate_calibrated_predictions, 'calibratedHomeWin') if candidate_calibrated_predictions else None,
-        'improvedBrier': (probability_metrics(elo_calibrated_predictions, 'calibratedHomeWin')['brierScore'] < probability_metrics(elo_calibrated_predictions, 'homeWin')['brierScore']) if elo_improves and elo_calibrated_predictions else (probability_metrics(candidate_calibrated_predictions, 'calibratedHomeWin')['brierScore'] < probability_metrics(candidate_calibrated_predictions, 'homeWin')['brierScore']) if candidate_calibrated_predictions else None
+        'sampleSize': len(production_calibrated_predictions),
+        'rawMetrics': probability_metrics(production_calibrated_predictions, 'homeWin') if production_calibrated_predictions else None,
+        'calibratedMetrics': probability_metrics(production_calibrated_predictions, 'calibratedHomeWin') if production_calibrated_predictions else None,
+        'improvedBrier': (probability_metrics(production_calibrated_predictions, 'calibratedHomeWin')['brierScore'] < probability_metrics(production_calibrated_predictions, 'homeWin')['brierScore']) if production_calibrated_predictions else None
     },
     'candidateV2CalibrationEvaluation': {
         'sampleSize': len(candidate_calibrated_predictions),
@@ -612,7 +640,7 @@ result = {
     },
     'limitations': [
         'Candidate V2 changes only the last-10 versus last-5 weighting from 60/40 to 80/20; all other model factors and chronological samples are held constant.',
-        'Elo candidate adds a 25% Elo-derived margin component using K=20, 65-point home advantage and margin-of-victory multiplier; Elo is reset to 1500 at each season boundary in this backtest.',
+        'Elo candidate matches the live 80/20 recent-form blend plus a 25% Elo-derived margin component using K=20, 65-point home advantage and margin-of-victory multiplier; Elo is reset to 1500 at each season boundary.',
         'Historical injury reports and player availability are not reconstructed; injury adjustment is not included in this historical test.',
         '獨贏三季回測與市場盤口回測分開：讓分及大小分只使用當季可配對的開賽前台灣運彩快照；沒有歷史盤口的往季不補造盤口。',
         'Each season starts with an empty team form history; the first three completed games per team are warm-up data and are not predicted.',
