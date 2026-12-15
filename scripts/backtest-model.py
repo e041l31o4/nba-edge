@@ -325,6 +325,7 @@ def market_backtest(predictions, error_calibration=None):
     result = {}
     lean_by_game = {}
     probability_lean_by_game = {}
+    market_blend_by_game = {str(weight): {} for weight in (0.0, 0.25, 0.5, 0.75)}
     qualified_by_game = {}
     candidates_by_game = {}
     for market in ('h2h', 'spreads', 'totals'):
@@ -373,9 +374,16 @@ def market_backtest(predictions, error_calibration=None):
                         except (TypeError, ValueError, KeyError):
                             continue
             if candidates:
+                # Convert Taiwan Sports Lottery prices into no-vig market probabilities.
+                implied_total = sum(1.0 / candidate['price'] for candidate in candidates)
+                for candidate in candidates:
+                    candidate['marketProbability'] = (1.0 / candidate['price']) / implied_total
                 candidates_by_game.setdefault(game_id, {})[market] = candidates
                 lean_by_game.setdefault(game_id, {})[market] = max(candidates, key=lambda x: x['ev'])
                 probability_lean_by_game.setdefault(game_id, {})[market] = max(candidates, key=lambda x: x['probability'])
+                for model_weight in (0.0, 0.25, 0.5, 0.75):
+                    selected = max(candidates, key=lambda x: model_weight*x['probability'] + (1-model_weight)*x['marketProbability'])
+                    market_blend_by_game[str(model_weight)].setdefault(game_id, {})[market] = selected
             qualified = [candidate for candidate in candidates
                          if math.isfinite(candidate['ev']) and candidate['ev'] >= 0.025
                          and math.isfinite(candidate['probability']) and candidate['probability'] >= 0.54]
@@ -438,6 +446,13 @@ def market_backtest(predictions, error_calibration=None):
             f'For each market choose max(probability + {ev_weight} * EV); exploratory policy only; PlaySport-only snapshots; excludes games with pushes.'
         )
     result['gameLevelHybrid'] = hybrid_results
+    result['gameLevelMarketBlend'] = {
+        weight: game_level_summary(
+            by_game,
+            f'Choose each market direction by blended probability = {weight} * model probability + {1-float(weight)} * no-vig PlaySport implied probability; exploratory policy only.'
+        )
+        for weight, by_game in market_blend_by_game.items()
+    }
     confidence_filters = {}
     for threshold in (0.52, 0.54, 0.56, 0.58, 0.60, 0.62, 0.65):
         filtered_by_game = {}
