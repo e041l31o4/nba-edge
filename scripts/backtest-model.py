@@ -520,6 +520,10 @@ def recommendation_ready(market):
                 and market.get('hitRate') is not None and market['hitRate'] >= 0.55
                 and market.get('roi') is not None and market['roi'] >= 0.02)
 
+if baseline_market_error_calibration:
+    baseline_market_error_calibration['moneylineRecommendationReady'] = recommendation_ready(current_market_backtest.get('h2h'))
+    baseline_market_error_calibration['spreadRecommendationReady'] = recommendation_ready(current_market_backtest.get('spreads')) and baseline_market_error_calibration.get('spreadValidated', False)
+    baseline_market_error_calibration['totalsRecommendationReady'] = recommendation_ready(current_market_backtest.get('totals')) and baseline_market_error_calibration.get('totalsValidated', False)
 if candidate_market_error_calibration:
     candidate_market_error_calibration['moneylineRecommendationReady'] = recommendation_ready(candidate_market_backtest.get('h2h'))
     candidate_market_error_calibration['spreadRecommendationReady'] = recommendation_ready(candidate_market_backtest.get('spreads')) and candidate_market_error_calibration.get('spreadValidated', False)
@@ -587,7 +591,7 @@ result = {
     'updatedAt': now.isoformat(),
     'source': 'ESPN completed regular-season schedules',
     'seasons': [row['season'] for row in season_results],
-    'method': 'Three-season walk-forward: each game is predicted only from earlier completed games in that season. The Elo candidate now matches the live formula exactly: 80% last-10 / 20% last-5 scoring blend plus 25% Elo margin. Production promotion requires both higher winner accuracy and lower Brier; otherwise baseline is retained.',
+    'method': 'Three-season walk-forward: each game is predicted only from earlier completed games in that season. The Elo candidate now matches the live win-margin formula: 80% last-10 / 20% last-5 scoring blend plus 25% Elo margin. Production promotion requires both higher winner accuracy and lower Brier; otherwise baseline is retained.',
     'modelVersion': 'recent-form-pace-elo-v2.5-live-formula-walkforward-calibrated' if production_model_variant == 'eloCandidate' else 'recent-form-pace-v2.4-80-20-walkforward-calibrated' if production_model_variant == 'candidateV2' else 'recent-form-pace-v1-walkforward-calibrated',
     'sampleSize': len(all_predictions),
     'metrics': production_metrics,
@@ -641,7 +645,8 @@ result = {
     'limitations': [
         'Candidate V2 changes only the last-10 versus last-5 weighting from 60/40 to 80/20; all other model factors and chronological samples are held constant.',
         'Elo candidate matches the live 80/20 recent-form blend plus a 25% Elo-derived margin component using K=20, 65-point home advantage and margin-of-victory multiplier; Elo is reset to 1500 at each season boundary.',
-        'Historical injury reports and player availability are not reconstructed; injury adjustment is not included in this historical test.',
+        'Historical injury reports and player availability are not reconstructed; live injury adjustments are not included in this historical test.',
+        'The live total projection also applies a team-metrics pace adjustment that cannot be reconstructed in this historical schedule-only backtest; totals results are therefore a partial rather than exact live-formula validation.',
         '獨贏三季回測與市場盤口回測分開：讓分及大小分只使用當季可配對的開賽前台灣運彩快照；沒有歷史盤口的往季不補造盤口。',
         'Each season starts with an empty team form history; the first three completed games per team are warm-up data and are not predicted.',
         'Probability calibration is fitted on prior seasons only and evaluated on later held-out seasons; it is not proof of future performance.',
