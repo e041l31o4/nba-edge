@@ -133,23 +133,82 @@ jobs:
         env:
           TARGET_TAIWAN_DATE: ${{ vars.NBA_EDGE_TARGET_TAIWAN_DATE }}
         run: python scripts/refresh-playsport-taiwan-odds.py
-      - name: Block publishing when PlaySport Taiwan markets are missing
+      - name: Verify fresh PlaySport markets for the complete Taiwan slate
+        id: playsport_gate
         env:
           TARGET_TAIWAN_DATE: ${{ vars.NBA_EDGE_TARGET_TAIWAN_DATE }}
         run: |
           python - <<'PY'
-          import datetime as dt, json, os
+          import datetime as dt, json, os, urllib.request
           from pathlib import Path
           from zoneinfo import ZoneInfo
+          tz = ZoneInfo("Asia/Taipei")
+          now = dt.datetime.now(dt.timezone.utc)
           target = os.getenv("TARGET_TAIWAN_DATE", "").strip()
           if not target:
-              target = (dt.datetime.now(ZoneInfo("Asia/Taipei")).date() + dt.timedelta(days=1)).strftime("%Y%m%d")
+              target = (dt.datetime.now(tz).date() + dt.timedelta(days=1)).strftime("%Y%m%d")
+          target_date = dt.datetime.strptime(target, "%Y%m%d").date()
           payload = json.loads(Path("public/data/odds.json").read_text(encoding="utf-8"))
-          games = [g for g in payload.get("games", []) if dt.datetime.fromisoformat(g["commence_time"].replace("Z", "+00:00")).astimezone(ZoneInfo("Asia/Taipei")).strftime("%Y%m%d") == target]
-          counts = {key: sum(any(m.get("key") == key for b in g.get("bookmakers", []) for m in b.get("markets", [])) for g in games) for key in ("h2h", "spreads", "totals")}
-          print("PLAYSPORT_PUBLISH_GATE", json.dumps({"targetTaiwanDate": target, "games": len(games), "marketCounts": counts}, ensure_ascii=False))
-          if not games or not any(counts.values()):
-              raise SystemExit("No verified Taiwan Sports Lottery markets for target slate; stopping before any dataset is published.")
+          source = str(payload.get("source", ""))
+          updated_text = str(payload.get("updatedAt", ""))
+          updated = dt.datetime.fromisoformat(updated_text.replace("Z", "+00:00"))
+          if updated.tzinfo is None:
+              updated = updated.replace(tzinfo=dt.timezone.utc)
+          age = now - updated
+          if payload.get("targetTaiwanDate") != target:
+              raise SystemExit("Odds dataset targetTaiwanDate does not match the requested Taiwan slate.")
+          if "playsport" not in source.lower():
+              raise SystemExit("Odds dataset is not sourced from the PlaySport 運彩盤 page.")
+          if age < dt.timedelta(minutes=-5) or age > dt.timedelta(hours=24):
+              raise SystemExit("Stored PlaySport odds are stale or timestamped in the future; refusing to publish.")
+          expected = {}
+          for offset in (-1, 0, 1):
+              us_date = (target_date + dt.timedelta(days=offset)).strftime("%Y%m%d")
+              url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates={us_date}"
+              req = urllib.request.Request(url, headers={"User-Agent": "NBA-EDGE/1.0", "Accept": "application/json"})
+              with urllib.request.urlopen(req, timeout=25) as response:
+                  scoreboard = json.load(response)
+              for event in scoreboard.get("events", []):
+                  try:
+                      start = dt.datetime.fromisoformat(event["date"].replace("Z", "+00:00"))
+                  except Exception:
+                      continue
+                  if start.astimezone(tz).strftime("%Y%m%d") == target:
+                      expected[str(event.get("id", ""))] = event
+          games = [g for g in payload.get("games", []) if dt.datetime.fromisoformat(g["commence_time"].replace("Z", "+00:00")).astimezone(tz).strftime("%Y%m%d") == target]
+          actual_ids = {str(g.get("id", "")) for g in games}
+          missing_games = sorted(set(expected) - actual_ids)
+          unexpected_games = sorted(actual_ids - set(expected))
+          market_keys = ("h2h", "spreads", "totals")
+          missing_markets = {}
+          for game in games:
+              books = [b for b in game.get("bookmakers", []) if "playsport" in str(b.get("title", "")).lower() or "玩運彩" in str(b.get("title", ""))]
+              available = {m.get("key") for b in books for m in b.get("markets", [])}
+              absent = [key for key in market_keys if key not in available]
+              if absent:
+                  missing_markets[str(game.get("id"))] = absent
+          history = []
+          history_path = Path("public/data/odds-history.jsonl")
+          if history_path.exists():
+              for line in history_path.read_text(encoding="utf-8").splitlines():
+                  try:
+                      row = json.loads(line)
+                      captured = dt.datetime.fromisoformat(str(row.get("capturedAt", "")).replace("Z", "+00:00"))
+                      if captured.tzinfo is None:
+                          captured = captured.replace(tzinfo=dt.timezone.utc)
+                      if row.get("gameId") in actual_ids and "playsport" in str(row.get("source", "")).lower() and dt.timedelta(0) <= now - captured <= dt.timedelta(hours=24):
+                          history.append(row)
+                  except Exception:
+                      continue
+          history_ids = {str(row.get("gameId")) for row in history}
+          missing_history = sorted(actual_ids - history_ids)
+          counts = {key: sum(any(m.get("key") == key for b in g.get("bookmakers", []) for m in b.get("markets", [])) for g in games) for key in market_keys}
+          report = {"targetTaiwanDate": target, "expectedGames": len(expected), "capturedGames": len(games), "marketCounts": counts, "missingGames": missing_games, "unexpectedGames": unexpected_games, "missingMarkets": missing_markets, "missingRecentHistory": missing_history, "oddsAgeMinutes": round(age.total_seconds()/60, 1)}
+          print("PLAYSPORT_PUBLISH_GATE", json.dumps(report, ensure_ascii=False))
+          if not expected or not games or missing_games or unexpected_games or missing_markets or missing_history:
+              raise SystemExit("The full slate does not have fresh PlaySport odds and timestamped history for all three markets; stopping before publishing.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("verified=true\\n")
           PY
       - name: Publish fresh odds and odds history to Supabase immediately
         if: steps.playsport_refresh.outcome == 'success'
@@ -173,7 +232,7 @@ jobs:
           node-version: 20
       - name: Capture pregame predictions and settle completed games
         env:
-          NBA_EDGE_ODDS_REFRESH_SUCCESS: ${{ steps.playsport_refresh.outcome == 'success' }}
+          NBA_EDGE_ODDS_REFRESH_SUCCESS: ${{ steps.playsport_gate.outputs.verified == 'true' }}
           NBA_EDGE_ANALYSIS_REFRESH_SUCCESS: ${{ steps.analysis_refresh.outcome == 'success' }}
           NBA_EDGE_FORCE_REVIEW_DATE: '2026-11-30'
           NBA_EDGE_FORCE_REVIEW_TAG: 'user-request-2026-11-29-full-review-v3'
