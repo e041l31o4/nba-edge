@@ -36,7 +36,9 @@ const teamNickname=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,'').
 const output=[]
 for(const game of games){
  const report=analyzeMatch(game,form,injuries,calibrator,metrics)
- const market=odds.games?.find((g:any)=>g.home_team.toLowerCase()===game.home.name.toLowerCase()&&g.away_team.toLowerCase()===game.away.name.toLowerCase())
+ const normalizeTeamName=(value:string)=>String(value??'').toLowerCase().replace(/[^a-z0-9]/g,'')
+ const sameTeamName=(left:string,right:string)=>{const a=normalizeTeamName(left),b=normalizeTeamName(right);return !!a&&!!b&&(a===b||a.includes(b)||b.includes(a))}
+ const market=odds.games?.find((g:any)=>sameTeamName(g.home_team,game.home.name)&&sameTeamName(g.away_team,game.away.name))
  const pairs=(market?.bookmakers??[]).flatMap((book:any)=>{
   const rows=book.markets?.filter((m:any)=>m.key==='totals').flatMap((m:any)=>m.outcomes.map((o:any)=>({...o,book:book.title})))??[]
   const grouped=new Map<string,any[]>()
