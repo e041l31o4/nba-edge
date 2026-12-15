@@ -681,9 +681,15 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
  void [pickCorrect,pickProbability,usingManualSpread,usingManualTotal,spreadSettlement,totalSettlement,sourceTotalSettlement,spreadQualified,totalQualified,confidenceLabel,spreadLabel,totalLabel]
  const frozenMarkets=(savedPrediction?.finalSnapshot??{}) as Record<string,unknown>
  const openingMarkets=(savedPrediction?.openingSnapshot??{}) as Record<string,unknown>
- const adminMoneyline=(frozenMarkets.moneylinePick??savedPrediction?.moneylinePick??openingMarkets.moneylinePick??frozenMarkets.moneylineLean??savedPrediction?.moneylineLean??openingMarkets.moneylineLean) as NonNullable<PredictionRecord['moneylinePick']>|undefined
- const adminSpread=(frozenMarkets.spreadPick??savedPrediction?.spreadPick??openingMarkets.spreadPick??frozenMarkets.spreadLean??savedPrediction?.spreadLean??openingMarkets.spreadLean) as NonNullable<PredictionRecord['spreadPick']>|undefined
- const adminTotal=(frozenMarkets.totalPick??savedPrediction?.totalPick??openingMarkets.totalPick??frozenMarkets.totalLean??savedPrediction?.totalLean??openingMarkets.totalLean) as NonNullable<PredictionRecord['totalPick']>|undefined
+ // Show the probability-first analysis direction for all three markets.
+ // Formal EV-qualified picks are identified separately in each market card.
+ const adminMoneyline=(frozenMarkets.moneylineLean??savedPrediction?.moneylineLean??openingMarkets.moneylineLean??frozenMarkets.moneylinePick??savedPrediction?.moneylinePick??openingMarkets.moneylinePick) as NonNullable<PredictionRecord['moneylinePick']>|undefined
+ const adminSpread=(frozenMarkets.spreadLean??savedPrediction?.spreadLean??openingMarkets.spreadLean??frozenMarkets.spreadPick??savedPrediction?.spreadPick??openingMarkets.spreadPick) as NonNullable<PredictionRecord['spreadPick']>|undefined
+ const adminTotal=(frozenMarkets.totalLean??savedPrediction?.totalLean??openingMarkets.totalLean??frozenMarkets.totalPick??savedPrediction?.totalPick??openingMarkets.totalPick) as NonNullable<PredictionRecord['totalPick']>|undefined
+ const adminGameGate=(frozenMarkets.gameLevelQualityGate??savedPrediction?.gameLevelQualityGate??openingMarkets.gameLevelQualityGate) as PredictionRecord['gameLevelQualityGate']|undefined
+ const formalMoneyline=!!(frozenMarkets.moneylinePick??savedPrediction?.moneylinePick??openingMarkets.moneylinePick)
+ const formalSpread=!!(frozenMarkets.spreadPick??savedPrediction?.spreadPick??openingMarkets.spreadPick)
+ const formalTotal=!!(frozenMarkets.totalPick??savedPrediction?.totalPick??openingMarkets.totalPick)
  const adminGrade=(market:'moneyline'|'spread'|'totals',pick:{side:string;teamSide?:'home'|'away';line:number;result?:string}|undefined)=>{
   if(!pick||!done||!hasScore||savedPrediction?.stage!=='official')return pick?.result
   const h=Number(game.home.score),a=Number(game.away.score)
@@ -694,11 +700,14 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
   return pick.result
  }
  const adminRows=[
-  {key:'moneyline',label:'不讓分',pick:adminMoneyline,result:adminGrade('moneyline',adminMoneyline),direction:adminMoneyline?.side??'無方向'},
-  {key:'spread',label:'讓分',pick:adminSpread,result:adminGrade('spread',adminSpread),direction:adminSpread?adminSpread.side+' '+(adminSpread.line>0?'+':'')+adminSpread.line:'無方向'},
-  {key:'totals',label:'大小分',pick:adminTotal,result:adminGrade('totals',adminTotal),direction:adminTotal?((/over|大/i.test(adminTotal.side)?'大 ':'小 ')+adminTotal.line):'無方向'}
+  {key:'moneyline',label:'不讓分',pick:adminMoneyline,formalPick:formalMoneyline,result:adminGrade('moneyline',adminMoneyline),direction:adminMoneyline?.side??'無方向'},
+  {key:'spread',label:'讓分',pick:adminSpread,formalPick:formalSpread,result:adminGrade('spread',adminSpread),direction:adminSpread?adminSpread.side+' '+(adminSpread.line>0?'+':'')+adminSpread.line:'無方向'},
+  {key:'totals',label:'大小分',pick:adminTotal,formalPick:formalTotal,result:adminGrade('totals',adminTotal),direction:adminTotal?((/over|大/i.test(adminTotal.side)?'大 ':'小 ')+adminTotal.line):'無方向'}
  ]
- const adminResultText=(result?:string)=>result==='win'?'🟢 過關':result==='loss'?'🔴 未過':result==='push'?'⚪ 走水':done?'待核對':'待結算'
+ const adminResultText=(result?:string,probability?:number)=>result==='win'?'🟢 命中':result==='loss'?'🔴 未中':result==='push'?'⚪ 走水':done?'待核對':typeof probability==='number'?(probability>=0.52?'🟢 方向達標':'🔴 未達52%'):'資料不足'
+ const adminGameGateText=adminGameGate
+  ? (adminGameGate.passed?'🟢 三市場整體達標':'🔴 三市場整體未達標')+(typeof adminGameGate.minimumProbability==='number'?' · 最低 '+(adminGameGate.minimumProbability*100).toFixed(1)+'%':'')
+  : '三市場整體門檻待驗證'
  return <><button className={'game-card'+(unverified?' prediction-unverified':'')} onClick={onClick}>
   <div className="game-top"><span className={done?'game-state done':live?'game-state live':'game-state'}>{done?'FINAL':live?'LIVE · '+(game.detail||'比賽進行中'):game.detail || '即將開賽'}</span><span>{done?'完賽':time+' 台灣時間'}</span></div>
   <div className="teams"><TeamLine team={game.away}/><div className="versus">{hasScore?<div className={'final-score'+(live?' live-score':'')}><b>{game.away.score}</b><small>:</small><b>{game.home.score}</b></div>:'VS'}</div><TeamLine team={game.home}/></div>
@@ -709,11 +718,11 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
  </button>
 
  {showFullMarketsGrid&&<section className="admin-market-inline" aria-label="三市場完整分析">
-  <div className="admin-market-inline-title"><b>三市場完整分析</b><span>{canSeeFullMarkets?(savedPrediction?.stage==='official'?'正式封存':usePreliminary?'初步分析':'尚無正式封存'):'🔒 21:00 開放'}</span></div>
+  <div className="admin-market-inline-title"><b>三市場完整分析</b><span>{canSeeFullMarkets?adminGameGateText:'🔒 21:00 開放'}</span></div>
   <div className="admin-market-inline-grid">{canSeeFullMarkets?adminRows.map(row=><div className="admin-market-inline-item" key={row.key}>
-   <div className="admin-market-inline-head"><b>{row.label}</b><strong>{adminResultText(row.result)}</strong></div>
+   <div className="admin-market-inline-head"><b>{row.label}</b><strong>{adminResultText(row.result,row.pick?.probability)}</strong></div>
    <div className="admin-market-inline-direction">{row.direction}</div>
-   <div className="admin-market-inline-meta">勝率 {typeof row.pick?.probability==='number'?(row.pick.probability*100).toFixed(1)+'%':'—'} · EV {typeof row.pick?.ev==='number'?(row.pick.ev*100).toFixed(1)+'%':'—'} · 賠率 {typeof row.pick?.price==='number'?row.pick.price.toFixed(2):'—'}</div>
+   <div className="admin-market-inline-meta">勝率 {typeof row.pick?.probability==='number'?(row.pick.probability*100).toFixed(1)+'%':'—'} · EV {typeof row.pick?.ev==='number'?(row.pick.ev*100).toFixed(1)+'%':'—'} · 賠率 {typeof row.pick?.price==='number'?row.pick.price.toFixed(2):'—'} · {row.formalPick?'正式推薦':'觀察方向'}</div>
   </div>):['不讓分','讓分','大小分'].map(label=><div className="admin-market-inline-item" key={label}>
    <div className="admin-market-inline-head"><b>{label}</b><strong>尚未公開</strong></div>
    <div className="admin-market-inline-direction">🔒 預測內容暫時鎖定</div>
