@@ -316,8 +316,7 @@ def read_odds_history():
     return rows
 
 def market_backtest(predictions, error_calibration=None):
-    # Only use a real, timestamped Taiwan Sports Lottery snapshot captured before tipoff.
-    # Missing historical lines are excluded, never reconstructed from closing scores.
+    # Only use a real, timestamped PlaySport Taiwan Sports Lottery snapshot captured before tipoff.
     odds_by_game = {}
     for row in read_odds_history():
         gid = str(row.get('gameId') or '')
@@ -327,6 +326,7 @@ def market_backtest(predictions, error_calibration=None):
     lean_by_game = {}
     probability_lean_by_game = {}
     qualified_by_game = {}
+    candidates_by_game = {}
     for market in ('h2h', 'spreads', 'totals'):
         bets = []
         for pred in predictions:
@@ -372,14 +372,10 @@ def market_backtest(predictions, error_calibration=None):
                             candidates.append({'probability':prob,'price':price,'ev':ev,'actual':actual,'line':line,'side':outcome.get('name')})
                         except (TypeError, ValueError, KeyError):
                             continue
-            # Audit two different objectives separately: highest EV versus highest hit probability.
             if candidates:
-                best_ev = max(candidates, key=lambda x: x['ev'])
-                best_probability = max(candidates, key=lambda x: x['probability'])
-                lean_by_game.setdefault(game_id, {})[market] = best_ev
-                probability_lean_by_game.setdefault(game_id, {})[market] = best_probability
-            # Match the formal production probability/EV gates. Historical injury verification
-            # and confidence cannot be reconstructed here.
+                candidates_by_game.setdefault(game_id, {})[market] = candidates
+                lean_by_game.setdefault(game_id, {})[market] = max(candidates, key=lambda x: x['ev'])
+                probability_lean_by_game.setdefault(game_id, {})[market] = max(candidates, key=lambda x: x['probability'])
             qualified = [candidate for candidate in candidates
                          if math.isfinite(candidate['ev']) and candidate['ev'] >= 0.025
                          and math.isfinite(candidate['probability']) and candidate['probability'] >= 0.54]
@@ -398,7 +394,7 @@ def market_backtest(predictions, error_calibration=None):
             'roi': round(profit/n,5) if n else None,
             'netUnits': round(profit,3),
             'averageEV': round(avg([b['ev'] for b in bets]),5) if bets else None,
-            'method':'每場僅取開賽前最後一筆台灣運彩快照；僅選擇模型機率至少54%、EV至少+2.5%的方向；歷史傷兵官方確認與信心門檻無法重建，故不計入此回測；固定每注1單位，不含手續費與盤口滑價。正式推薦另須該市場至少50個有效樣本、命中率至少55%、ROI至少+2%，未達標只顯示觀察方向、不列會員推薦。'
+            'method':'每場僅取開賽前最後一筆 PlaySport 台灣運彩快照；僅選擇模型機率至少54%、EV至少+2.5%的方向；歷史傷兵官方確認與信心門檻無法重建，故不計入此回測；固定每注1單位，不含手續費與盤口滑價。正式推薦另須該市場至少50個有效樣本、命中率至少55%、ROI至少+2%，未達標只顯示觀察方向、不列會員推薦。'
         }
     def game_level_summary(by_game, method):
         complete = [row for row in by_game.values()
@@ -407,7 +403,6 @@ def market_backtest(predictions, error_calibration=None):
                          if all(row[market]['actual'] != 0.5 for market in ('h2h', 'spreads', 'totals'))]
         hit_counts = [sum(1 for market in ('h2h', 'spreads', 'totals') if row[market]['actual'] == 1)
                       for row in decided_games]
-        distribution = {f'{count}/3': hit_counts.count(count) for count in range(4)}
         return {
             'completeMarketGames': len(complete),
             'decidedGamesExcludingPushes': len(decided_games),
@@ -416,21 +411,33 @@ def market_backtest(predictions, error_calibration=None):
             'atLeastTwoHitCount': sum(1 for count in hit_counts if count >= 2),
             'atLeastTwoHitRate': round(sum(1 for count in hit_counts if count >= 2) / len(decided_games), 5) if decided_games else None,
             'averageMarketsHit': round(avg(hit_counts), 5) if hit_counts else None,
-            'hitDistribution': distribution,
+            'hitDistribution': {f'{count}/3': hit_counts.count(count) for count in range(4)},
             'method': method
         }
     result['gameLevel'] = game_level_summary(
         lean_by_game,
-        'For each game, independently choose the highest-EV direction in each market before formal recommendation gates. Includes only games with all three historical Taiwan Sports Lottery markets; excludes any game with a push from hit-rate denominators.'
+        'For each game, independently choose the highest-EV direction in each market before formal recommendation gates; PlaySport-only snapshots; excludes games with pushes.'
     )
     result['gameLevelProbability'] = game_level_summary(
         probability_lean_by_game,
-        'For each game, independently choose the direction with the highest model probability in each market, regardless of EV. Includes only games with all three historical Taiwan Sports Lottery markets; excludes any game with a push from hit-rate denominators.'
+        'For each game, independently choose the direction with the highest model probability in each market, regardless of EV; PlaySport-only snapshots; excludes games with pushes.'
     )
     result['gameLevelQualified'] = game_level_summary(
         qualified_by_game,
-        'For each game, include a market only when its best-EV direction meets probability >=54% and EV >=+2.5%. The three-market sample includes only games where all three markets qualify; excludes any game with a push.'
+        'For each game, include a market only when its best-EV direction meets probability >=54% and EV >=+2.5%; PlaySport-only snapshots; excludes games with pushes.'
     )
+    hybrid_results = {}
+    for ev_weight in (0.25, 0.5, 1.0, 2.0):
+        hybrid_by_game = {}
+        for game_id, markets in candidates_by_game.items():
+            for market, candidates in markets.items():
+                chosen = max(candidates, key=lambda x: x['probability'] + ev_weight * x['ev'])
+                hybrid_by_game.setdefault(game_id, {})[market] = chosen
+        hybrid_results[str(ev_weight)] = game_level_summary(
+            hybrid_by_game,
+            f'For each market choose max(probability + {ev_weight} * EV); exploratory policy only; PlaySport-only snapshots; excludes games with pushes.'
+        )
+    result['gameLevelHybrid'] = hybrid_results
     return result
 
 now = datetime.datetime.now(datetime.timezone.utc)
