@@ -307,7 +307,8 @@ def read_odds_history():
             if commence.tzinfo is None: commence = commence.replace(tzinfo=datetime.timezone.utc)
             if captured >= commence:
                 continue
-            if 'taiwan sports lottery' not in str(item.get('source','')).lower() and '台灣運彩' not in str(item.get('source','')):
+            # Production policy is PlaySport 運彩盤 only. Exclude OddsLab republications and all other third-party feeds.
+            if 'playsport' not in str(item.get('source','')).lower():
                 continue
             rows.append(item)
         except Exception:
