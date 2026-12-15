@@ -146,7 +146,9 @@ const makeMarketPicks=(event:any,prediction:any)=>{
   const homeName=String(h?.team?.name??h?.team?.displayName??'').toLowerCase()
   const awayName=String(a?.team?.name??a?.team?.displayName??'').toLowerCase()
   const eventStart=Date.parse(String(event.date??''))
-  const oddsGame=oddsPayload?.games?.find(g=>g.home_team.toLowerCase()===homeName&&g.away_team.toLowerCase()===awayName&&Number.isFinite(Date.parse(g.commence_time))&&Math.abs(Date.parse(g.commence_time)-eventStart)<60_000)
+  const normalizeTeamName=(value:string)=>String(value??'').toLowerCase().replace(/[^a-z]/g,'')
+  const sameTeamName=(left:string,right:string)=>{const a=normalizeTeamName(left),b=normalizeTeamName(right);return !!a&&!!b&&(a===b||a.includes(b)||b.includes(a))}
+  const oddsGame=oddsPayload?.games?.find(g=>sameTeamName(g.home_team,homeName)&&sameTeamName(g.away_team,awayName)&&Number.isFinite(Date.parse(g.commence_time))&&Math.abs(Date.parse(g.commence_time)-eventStart)<60_000)
   // Only use the Taiwan Sports Lottery "運彩盤" market; never mix foreign books.
   const books=oddsRefreshSucceeded?(oddsGame?.bookmakers??[]).filter(b=>b.title.includes('台灣運彩')&&b.title.includes('玩運彩')&&b.title.includes('運彩盤')):[]
   const matches=(name:string,target:string)=>{const n=name.toLowerCase().replace(/[^a-z]/g,''),t=target.toLowerCase().replace(/[^a-z]/g,'');return n===t||n.includes(t)||t.includes(n)}
