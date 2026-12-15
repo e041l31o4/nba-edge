@@ -1,5 +1,13 @@
 import { loadDataset } from './lib/memberData'
 
+export type GameLevelQualityGate = {
+  threshold: number
+  passed: boolean
+  minimumProbability: number | null
+  marketProbabilities?: { moneyline?: number | null; spread?: number | null; total?: number | null }
+  method?: string
+}
+
 export type PredictionRecord = {
   gameId: string
   date: string
@@ -13,6 +21,7 @@ export type PredictionRecord = {
   moneylinePick?: { side: string; teamSide?: 'home'|'away'; line: number; price?: number; probability?: number; ev?: number; result?: 'win'|'loss'|'push'|'ungraded' }
   spreadLean?: { side: string; teamSide?: 'home'|'away'; line: number; price?: number; probability?: number; ev?: number }
   totalLean?: { side: string; line: number; price?: number; probability?: number; ev?: number }
+  gameLevelQualityGate?: GameLevelQualityGate | null
   spreadPick?: { side: string; teamSide?: 'home'|'away'; line: number; price?: number; probability?: number; ev?: number; result?: 'win'|'loss'|'push'|'ungraded' }
   totalPick?: { side: string; line: number; price?: number; probability?: number; ev?: number; result?: 'win'|'loss'|'push'|'ungraded' }
   stage?: 'draft' | 'official'
