@@ -177,9 +177,13 @@ const makeMarketPicks=(event:any,prediction:any)=>{
   // Rebuild the next-slate snapshot only after the verified PlaySport Taiwan odds snapshot is present.
   // Formal picks additionally require market-specific walk-forward readiness, probability,
   // EV, non-low model confidence, and a verified/acceptable injury report for both teams.
-  // Analysis directions prioritize the most likely side in each market.
-  // Formal picks remain EV-first and retain the existing 54% / +2.5% EV gates.
-  const moneylineLean:MarketPick={side:prediction.homeWin>=0.5?homeName:awayName,teamSide:prediction.homeWin>=0.5?'home':'away',line:0,probability:Math.max(prediction.homeWin,prediction.awayWin)}
+  // One consistent selection rule across the member-facing lean and formal pick:
+  // choose the highest-probability side first; EV remains a separate qualification gate.
+  // This prevents the displayed direction and the settled recommendation from disagreeing.
+  const moneylineProbabilityPick=h2hCandidates.slice().sort((x,y)=>y.probability-x.probability)[0]
+  const moneylineLean:MarketPick=moneylineProbabilityPick
+    ? {...moneylineProbabilityPick}
+    : {side:prediction.homeWin>=0.5?homeName:awayName,teamSide:prediction.homeWin>=0.5?'home':'away',line:0,probability:Math.max(prediction.homeWin,prediction.awayWin)}
   const spreadLean=spreadCandidates.slice().sort((x,y)=>y.probability-x.probability)[0]
   const totalLean=totalCandidates.slice().sort((x,y)=>y.probability-x.probability)[0]
   const directionProbabilities={moneyline:moneylineLean.probability,spread:spreadLean?.probability??null,total:totalLean?.probability??null}
@@ -199,9 +203,9 @@ const makeMarketPicks=(event:any,prediction:any)=>{
     total:commonRiskReady&&gameLevelQualityGate.passed&&marketErrorCalibration?.totalsRecommendationReady===true
   }
   const qualifies=(candidate:{probability:number;ev:number}|undefined,marketReady:boolean)=>marketReady&&!!candidate&&candidate.probability>=0.54&&candidate.ev>=0.025
-  const moneylinePick=h2hCandidates.find(candidate=>qualifies(candidate,recommendationReadiness.moneyline))
-  const spreadPick=spreadCandidates.find(candidate=>qualifies(candidate,recommendationReadiness.spread))
-  const totalPick=totalCandidates.find(candidate=>qualifies(candidate,recommendationReadiness.total))
+  const moneylinePick=qualifies(moneylineProbabilityPick,recommendationReadiness.moneyline)?moneylineProbabilityPick:undefined
+  const spreadPick=qualifies(spreadLean,recommendationReadiness.spread)?spreadLean:undefined
+  const totalPick=qualifies(totalLean,recommendationReadiness.total)?totalLean:undefined
   return {
     recommendationReadiness,
     gameLevelQualityGate,
