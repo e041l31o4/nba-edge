@@ -52,3 +52,22 @@
  .member-order{align-items:flex-start;flex-direction:column}
  .member-transfer{width:100%}.member-transfer label{width:100%}
 }
+
+/* ALT PALETTE — GRAPHITE / COURTSIDE AMBER */
+.member-shell{background:radial-gradient(ellipse at 82% 8%,rgba(189,100,47,.08),transparent 34rem),linear-gradient(180deg,#faf8f4,#f1ede6)!important;color:#282725!important}
+.member-card,.member-dashboard{background:#fffdfa!important;border-color:#e7e0d6!important;color:#282725!important;box-shadow:0 18px 55px rgba(42,37,30,.10)!important}
+.member-brand{color:#292824!important}.member-brand b,.member-plan strong{color:#bd642f!important}
+.member-kicker{color:#b66a3b!important}
+.member-card h1,.member-dashboard h1,.member-panel h2,.member-plan h2{color:#292824!important}
+.member-card input,.member-fields input,.member-transfer input{background:#fbf9f5!important;border-color:#e7e0d6!important;color:#282725!important}
+.member-card input:focus,.member-fields input:focus,.member-transfer input:focus{border-color:#d49a70!important;box-shadow:0 0 0 3px rgba(189,100,47,.09)!important}
+.member-primary{background:#292824!important}.member-primary:hover{background:#514337!important}
+.member-message{background:#eef5ef!important;color:#32775b!important}
+.member-error{background:#fbefec!important;color:#b74c3f!important}
+.member-dashboard>header{border-color:#e9e2d8!important}
+.member-dashboard header button,.member-strip button{border-color:#e7e0d6!important;background:#faf8f4!important;color:#665e54!important}
+.member-panel,.member-plan{background:#fffdfa!important;border-color:#e7e0d6!important}
+.member-bank{background:#fbf2e9!important;border-color:#edddcc!important;color:#805c40!important}
+.member-bank p{color:#805c40!important}
+.member-order{border-color:#eee8df!important}
+.member-strip{background:#fffdfa!important;border-color:#e7e0d6!important}
