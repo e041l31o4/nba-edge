@@ -14,3 +14,20 @@
 .member-bank{background:#fff7f1;border-radius:10px;padding:12px 16px;margin:12px 0 20px}.member-bank p{margin:7px 0;font-size:13px}
 .member-transfer{display:flex;align-items:end;gap:10px;flex-wrap:wrap}.member-transfer label{min-width:145px}.member-strip{display:flex;justify-content:flex-end;gap:16px;align-items:center;padding:8px 24px;background:#fff;border-bottom:1px solid #e5e8e3;font-size:12px;color:#64717b}
 @media(max-width:640px){.member-card,.member-dashboard{padding:20px}.member-fields{grid-template-columns:1fr}.member-order{align-items:flex-start;flex-direction:column}.member-transfer{width:100%}.member-transfer label{width:100%}}
+
+/* Midnight Signal member portal — visual layer only */
+.member-shell{background:radial-gradient(ellipse at 75% 10%,#173746 0,transparent 35rem),linear-gradient(135deg,#09121d,#0b1723)!important;color:#edf4f5!important}
+.member-card,.member-dashboard{background:#111e2b!important;border-color:#2a4051!important;box-shadow:0 24px 70px #0007!important;color:#edf4f5!important}
+.member-brand{color:#edf5f5!important}.member-brand b{color:#b8f36b!important}.member-brand span{color:#8fa5b3!important}
+.member-kicker{color:#b8f36b!important}.member-card h1,.member-dashboard h1,.member-panel h2{color:#edf5f5!important}
+.member-card p,.member-dashboard>p,.member-order span,.member-order small{color:#8fa5b3!important}
+.member-card label,.member-fields label,.member-transfer label{color:#a9bac4!important}
+.member-card input,.member-fields input,.member-transfer input{background:#0b1723!important;border-color:#304657!important;color:#edf4f5!important}
+.member-card input:focus,.member-fields input:focus,.member-transfer input:focus{border-color:#55d6c2!important}
+.member-primary{background:linear-gradient(110deg,#b8f36b,#55d6c2)!important;color:#0c1a1a!important}
+.member-link{color:#b8f36b!important}.member-message{background:#15352d!important;color:#91e2b7!important}.member-error{background:#382225!important;color:#ffaaa0!important}
+.member-dashboard>header{border-color:#2a4051!important}.member-dashboard header button,.member-strip button{background:#142331!important;border-color:#304657!important;color:#dce9ea!important}
+.member-panel,.member-plan{background:#0f1b28!important;border-color:#2a4051!important;color:#edf4f5!important}
+.member-plan h2{color:#edf4f5!important}.member-plan strong{color:#b8f36b!important}.member-plan span{color:#8fa5b3!important}
+.member-bank{background:#2a281e!important;color:#e8d5a7!important}.member-bank p{color:#e8d5a7!important}
+.member-order{border-color:#2a4051!important}.member-strip{background:#0e1a27!important;border-color:#2a4051!important;color:#9aafbc!important}
