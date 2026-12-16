@@ -1,33 +1,54 @@
-
-.member-shell{min-height:100vh;display:grid;place-items:center;padding:28px;background:linear-gradient(135deg,#f7f8f5,#fff4eb)}
-.member-card,.member-dashboard{width:min(920px,100%);background:#fff;border:1px solid #e5e8e3;border-radius:22px;box-shadow:0 18px 60px #26313b12;padding:30px}
-.member-auth{max-width:440px}.member-brand{font-weight:900;letter-spacing:.6px;font-size:20px;color:#25313b}.member-brand b{color:#e97832}.member-brand span{font-size:12px;font-weight:500;color:#87919a;margin-left:12px}
-.member-kicker{display:block;margin-top:38px;font:10px 'DM Mono';letter-spacing:2px;color:#e97832}.member-card h1,.member-dashboard h1{font-size:28px;margin:10px 0}.member-card p,.member-dashboard>p{color:#75808a;font-size:13px;line-height:1.8}
-.member-card form,.member-fields{display:grid;gap:14px;margin-top:22px}.member-card label,.member-fields label,.member-transfer label{display:grid;gap:7px;font-size:12px;color:#606c76}
-.member-card input,.member-fields input,.member-transfer input{width:100%;box-sizing:border-box;border:1px solid #dfe4df;border-radius:9px;padding:12px;font:inherit;background:#fff;color:#26313b;outline:none}.member-card input:focus,.member-fields input:focus,.member-transfer input:focus{border-color:#e97832}
-.member-primary{border:0;border-radius:9px;padding:12px 18px;background:#e97832;color:#fff;font-weight:750}.member-primary:disabled{opacity:.6;cursor:wait}
-.member-link{border:0;background:none;color:#c85d20;padding:15px 0 0}.member-message{color:#247b58;background:#eef8f2;border-radius:9px;padding:11px 13px;font-size:13px}.member-error{color:#a33b32;background:#fff0ed;border-radius:9px;padding:11px 13px;font-size:13px}
-.member-dashboard{width:min(1000px,100%)}.member-dashboard>header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #edf0ec;padding-bottom:18px;margin-bottom:24px}.member-dashboard header button,.member-strip button{border:1px solid #e0e5df;background:#fff;border-radius:8px;padding:8px 12px}
-.member-panel{border:1px solid #e5e9e4;border-radius:14px;padding:20px;margin-top:18px}.member-panel h2{font-size:17px;margin:0 0 14px}.member-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.member-orders{margin-top:14px}
-.member-order{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:15px 0;border-top:1px solid #edf0ec}.member-order>div:first-child{display:grid;gap:5px}.member-order span,.member-order small{font-size:12px;color:#78838d}.member-order small{display:block}
-.member-plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:20px 0}.member-plan{border:1px solid #e5e9e4;border-radius:14px;padding:20px;display:grid;gap:10px}.member-plan h2{font-size:17px;margin:0}.member-plan strong{font-size:26px;color:#df702d}.member-plan span{font-size:12px;color:#7b858e}
-.member-bank{background:#fff7f1;border-radius:10px;padding:12px 16px;margin:12px 0 20px}.member-bank p{margin:7px 0;font-size:13px}
-.member-transfer{display:flex;align-items:end;gap:10px;flex-wrap:wrap}.member-transfer label{min-width:145px}.member-strip{display:flex;justify-content:flex-end;gap:16px;align-items:center;padding:8px 24px;background:#fff;border-bottom:1px solid #e5e8e3;font-size:12px;color:#64717b}
-@media(max-width:640px){.member-card,.member-dashboard{padding:20px}.member-fields{grid-template-columns:1fr}.member-order{align-items:flex-start;flex-direction:column}.member-transfer{width:100%}.member-transfer label{width:100%}}
-
-/* Midnight Signal member portal — visual layer only */
-.member-shell{background:radial-gradient(ellipse at 75% 10%,#173746 0,transparent 35rem),linear-gradient(135deg,#09121d,#0b1723)!important;color:#edf4f5!important}
-.member-card,.member-dashboard{background:#111e2b!important;border-color:#2a4051!important;box-shadow:0 24px 70px #0007!important;color:#edf4f5!important}
-.member-brand{color:#edf5f5!important}.member-brand b{color:#b8f36b!important}.member-brand span{color:#8fa5b3!important}
-.member-kicker{color:#b8f36b!important}.member-card h1,.member-dashboard h1,.member-panel h2{color:#edf5f5!important}
-.member-card p,.member-dashboard>p,.member-order span,.member-order small{color:#8fa5b3!important}
-.member-card label,.member-fields label,.member-transfer label{color:#a9bac4!important}
-.member-card input,.member-fields input,.member-transfer input{background:#0b1723!important;border-color:#304657!important;color:#edf4f5!important}
-.member-card input:focus,.member-fields input:focus,.member-transfer input:focus{border-color:#55d6c2!important}
-.member-primary{background:linear-gradient(110deg,#b8f36b,#55d6c2)!important;color:#0c1a1a!important}
-.member-link{color:#b8f36b!important}.member-message{background:#15352d!important;color:#91e2b7!important}.member-error{background:#382225!important;color:#ffaaa0!important}
-.member-dashboard>header{border-color:#2a4051!important}.member-dashboard header button,.member-strip button{background:#142331!important;border-color:#304657!important;color:#dce9ea!important}
-.member-panel,.member-plan{background:#0f1b28!important;border-color:#2a4051!important;color:#edf4f5!important}
-.member-plan h2{color:#edf4f5!important}.member-plan strong{color:#b8f36b!important}.member-plan span{color:#8fa5b3!important}
-.member-bank{background:#2a281e!important;color:#e8d5a7!important}.member-bank p{color:#e8d5a7!important}
-.member-order{border-color:#2a4051!important}.member-strip{background:#0e1a27!important;border-color:#2a4051!important;color:#9aafbc!important}
+/* NBA EDGE member portal — Premium Courtside */
+.member-shell{
+ min-height:100vh;display:grid;place-items:center;padding:28px;
+ background:radial-gradient(ellipse at 82% 8%,rgba(40,103,165,.08),transparent 34rem),linear-gradient(180deg,#f7f9fb,#eef2f6)!important;
+ color:#172536!important;
+}
+.member-card,.member-dashboard{
+ width:min(920px,100%);background:#fff!important;border:1px solid #e2e8ee!important;
+ border-radius:18px!important;box-shadow:0 18px 55px rgba(16,34,56,.09)!important;
+ padding:30px;color:#172536!important;
+}
+.member-auth{max-width:440px}
+.member-brand{font-weight:900;letter-spacing:1px;font-size:20px;color:#102238!important}
+.member-brand b{color:#2867a5!important}
+.member-brand span{font-size:12px;font-weight:500;color:#8793a1!important;margin-left:12px}
+.member-kicker{display:block;margin-top:38px;font:10px 'DM Mono';letter-spacing:2px;color:#a77a4d!important}
+.member-card h1,.member-dashboard h1,.member-panel h2{color:#102238!important}
+.member-card p,.member-dashboard>p,.member-order span,.member-order small{color:#718096!important;font-size:13px;line-height:1.8}
+.member-card form,.member-fields{display:grid;gap:14px;margin-top:22px}
+.member-card label,.member-fields label,.member-transfer label{display:grid;gap:7px;font-size:12px;color:#536579!important}
+.member-card input,.member-fields input,.member-transfer input{
+ width:100%;box-sizing:border-box;border:1px solid #dce4eb!important;border-radius:9px;
+ padding:12px;font:inherit;background:#fbfcfd!important;color:#172536!important;outline:none;
+}
+.member-card input:focus,.member-fields input:focus,.member-transfer input:focus{border-color:#7da4c7!important;box-shadow:0 0 0 3px rgba(40,103,165,.08)}
+.member-primary{border:0;border-radius:9px;padding:12px 18px;background:#102d49!important;color:#fff!important;font-weight:750}
+.member-primary:hover{background:#21496b!important}
+.member-primary:disabled{opacity:.6;cursor:wait}
+.member-link{border:0;background:none;color:#2867a5!important;padding:15px 0 0}
+.member-message{color:#287c59!important;background:#edf7f1!important;border-radius:9px;padding:11px 13px;font-size:13px}
+.member-error{color:#ad4d45!important;background:#fbefed!important;border-radius:9px;padding:11px 13px;font-size:13px}
+.member-dashboard{width:min(1000px,100%)}
+.member-dashboard>header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e8edf1!important;padding-bottom:18px;margin-bottom:24px}
+.member-dashboard header button,.member-strip button{border:1px solid #dfe6ec!important;background:#f8fafc!important;color:#536579!important;border-radius:8px;padding:8px 12px}
+.member-panel{border:1px solid #e3e9ef!important;border-radius:13px;padding:20px;margin-top:18px;background:#fbfcfd!important}
+.member-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.member-orders{margin-top:14px}
+.member-order{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:15px 0;border-top:1px solid #e9eef2!important}
+.member-plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:20px 0}
+.member-plan{border:1px solid #e2e8ee!important;border-radius:13px;padding:20px;display:grid;gap:10px;background:#fff!important}
+.member-plan h2{font-size:17px;margin:0;color:#102238!important}
+.member-plan strong{font-size:26px;color:#2867a5!important}
+.member-plan span{font-size:12px;color:#718096!important}
+.member-bank{background:#f8f3ec!important;border:1px solid #ece1d2!important;border-radius:10px;padding:12px 16px;margin:12px 0 20px;color:#6f5a40!important}
+.member-bank p{margin:7px 0;font-size:13px;color:#6f5a40!important}
+.member-transfer{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.member-transfer label{min-width:145px}
+.member-strip{display:flex;justify-content:flex-end;gap:16px;align-items:center;padding:8px 24px;background:#fff!important;border-bottom:1px solid #e2e8ee!important;font-size:12px;color:#718096!important}
+@media(max-width:640px){
+ .member-card,.member-dashboard{padding:20px}
+ .member-fields{grid-template-columns:1fr}
+ .member-order{align-items:flex-start;flex-direction:column}
+ .member-transfer{width:100%}.member-transfer label{width:100%}
+}
