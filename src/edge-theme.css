@@ -1219,3 +1219,103 @@ body{background:#f4f5f2!important;background-attachment:initial}
 .game-prediction-summary,.single-pick-summary,.admin-market-inline-item{background:#f7f9fb!important;border-color:#e3e9ef!important;color:#263548!important}
 footer{border-color:#e2e7ed!important;color:#748396!important}
 .footer-brand{color:#182333!important}
+
+ 
+/* =========================================================
+   NBA EDGE — MIDNIGHT SIGNAL
+   Visual-only reskin. Layout, components, data, settings and
+   application behaviour intentionally remain unchanged.
+   ========================================================= */
+:root{
+ color-scheme:dark!important;
+ --page:#090f18;--surface:#111c29;--surface-2:#162434;
+ --ink:#edf4f5;--muted:#8fa3b4;--line:#26394a;
+ --blue:#55d6c2;--blue-soft:#122d32;--orange:#b8f36b;
+ background:var(--page);color:var(--ink);
+}
+html,body{background:#090f18!important;color:#edf4f5!important}
+body{background:radial-gradient(ellipse at 78% 0%,#153344 0,transparent 38rem),linear-gradient(180deg,#0b1420 0%,#090f18 58%,#0b121b 100%)!important;background-attachment:fixed!important}
+.topbar{background:rgba(10,18,29,.92)!important;border-bottom:1px solid #26394a!important;box-shadow:0 8px 30px #0005!important}
+.brand{color:#f0f7f7!important}.brand-mark{background:linear-gradient(145deg,#b8f36b,#64cfae)!important;color:#0b1720!important;box-shadow:0 0 22px #b8f36b30!important}
+.brand small,.top-right,.ticker-time,.muted,.legend{color:#8499aa!important}
+.icon-btn{background:#111e2c!important;border-color:#2a4051!important;color:#a9bdc8!important}
+.icon-btn:hover,.today-btn:hover{background:#17303a!important;border-color:#55d6c2!important;color:#b8f36b!important}
+.hero{background:linear-gradient(112deg,#111e2b 0%,#142738 66%,#102f35 100%)!important;border-color:#294353!important;box-shadow:0 18px 48px #0004!important}
+.hero:before{background:linear-gradient(110deg,transparent 55%,#55d6c20c)!important}
+.hero:after{border-color:#55d6c226!important;box-shadow:0 0 0 30px #55d6c208,0 0 0 62px #55d6c205!important}
+.hero .eyebrow,.section-heading .eyebrow{color:#b8f36b!important}
+.hero h1{color:#f0f7f7!important}.hero h1 em{color:#b8f36b!important}
+.hero p,.hero-stat span,.hero-stat small{color:#9bb0bf!important}
+.hero .hero-stat{background:#0d1a27!important;border-color:#2b4657!important;box-shadow:inset 0 1px #ffffff08!important}
+.hero .hero-stat strong,.hero-stat strong{color:#b8f36b!important}
+.hero-tags span{color:#a8d8d0!important;background:#142d35!important;border-color:#31535a!important}
+.hero-orbit,.hero-visual:before{border-color:#55d6c225!important}
+.hero-ball:before{background:radial-gradient(circle at 31% 25%,#e1ff9a 0,#a9e95a 28%,#5caa70 70%,#276b68 100%)!important;border-color:#5d9c74!important}
+.hero-ball:after{background:linear-gradient(90deg,transparent 47%,#174e4a 48% 49.5%,transparent 50.5%),linear-gradient(0deg,transparent 47%,#174e4a 48% 49.5%,transparent 50.5%),radial-gradient(circle,transparent 57%,#174e4a 58% 59.5%,transparent 60.5%)!important}
+.ticker{background:#101d2a!important;border-color:#2a4051!important;color:#a2b4c0!important;box-shadow:0 4px 18px #0003!important}
+.ticker-label{color:#b8f36b!important}.status-ok{color:#71d7a5!important}.status-warn{color:#f2bd67!important}
+.toolbar{border-color:#26394a!important}
+.date-nav{background:#111e2b!important;border-color:#2b4051!important;color:#e5eff1!important}
+.date-nav b{color:#eaf3f4!important}.date-nav small{color:#8298a9!important}.date-nav>div svg{color:#55d6c2!important}
+.today-btn{background:#132e35!important;color:#a9f0dc!important;border-color:#31545a!important}
+.tabs{background:#101c29!important;border:1px solid #26394a!important}
+.tabs button{color:#8fa5b5!important}.tabs button.active{background:#b8f36b!important;color:#102019!important;box-shadow:0 4px 16px #b8f36b25!important}
+.section-heading h2{color:#edf5f5!important}.section-heading h2 small{color:#8298a9!important}.section-heading:before{background:#b8f36b!important}
+.game-card{background:linear-gradient(145deg,#142231,#101b28)!important;color:#edf4f5!important;border-color:#2a4051!important;box-shadow:0 8px 24px #0003!important}
+.game-card:before{background:linear-gradient(90deg,#55d6c2,#b8f36b)!important}
+.game-card:hover{border-color:#55d6c2!important;box-shadow:0 14px 34px #0006,0 0 0 1px #55d6c222!important}
+.game-top{color:#849aaa!important;border-color:#293e4e!important}
+.game-state{background:#15362f!important;color:#80e0ad!important}.game-state.done{background:#202e3c!important;color:#9aabba!important}.game-state.live{background:#3b2526!important;color:#ff9b83!important}
+.team-line b,.versus b,.versus .final-score b{color:#f0f6f6!important}.team-line small,.versus small{color:#879cac!important}
+.team-placeholder{background:#1d3040!important;color:#b5c6ce!important}
+.versus{color:#597181!important}.live-score{color:#b8f36b!important}
+.game-prediction-summary{border-color:#293e4e!important}
+.game-prediction-summary>div{background:#0e1a27!important;border-color:#293e4e!important}
+.game-prediction-summary small,.game-prediction-summary em{color:#8299a9!important}
+.game-prediction-summary b{color:#e4eff0!important}
+.game-prediction-summary strong{color:#b8f36b!important}
+.game-prediction-summary.pick-correct>div:first-child{background:#12352e!important;border-color:#28634d!important}
+.game-prediction-summary.pick-correct>div:first-child em{color:#86e3b0!important}
+.game-prediction-summary.pick-wrong>div:first-child{background:#382321!important;border-color:#68403a!important}
+.game-prediction-summary.pick-wrong>div:first-child em{color:#ff9b88!important}
+.market-strip{border-color:#293e4e!important}.market-strip div small{color:#8197a7!important}.market-strip div b{color:#d4e2e5!important}
+.analysis-list,.analysis-detail,.analysis-panel,.source-panel,.import-panel,.member-panel{background:#111e2b!important;color:#e6f0f1!important;border-color:#2a4051!important;box-shadow:0 8px 24px #0003!important}
+.analysis-row{background:transparent!important;color:#e6f0f1!important;border-color:#263b4b!important}
+.analysis-row:hover{background:#172c3a!important}
+.analysis-row b,.panel-title,.matchup-head h3{color:#edf5f5!important}
+.analysis-row span,.matchup-head span,.matchup-head small{color:#8da2b1!important}
+.panel-title svg{color:#b8f36b!important}
+.perf-card{background:#111e2b!important;color:#e6f0f1!important;border-color:#2a4051!important;box-shadow:0 8px 22px #0003!important}
+.perf-card svg{color:#55d6c2!important}.perf-card span,.perf-card small{color:#8da2b1!important}
+.perf-card strong{color:#b8f36b!important}
+.notice{background:#30291c!important;border-color:#665333!important;color:#e6c98d!important}
+.notice.error{background:#351f22!important;border-color:#704047!important;color:#ffaaa0!important}
+.empty{background:#101c29!important;border-color:#314657!important;color:#8ea3b1!important}.empty b{color:#e6f0f1!important}
+.method-note,footer,footer span{color:#8196a6!important}footer{border-color:#26394a!important}
+footer .footer-brand{color:#e4eff0!important}footer .footer-brand b{color:#b8f36b!important}
+.primary-btn{background:linear-gradient(110deg,#b8f36b,#55d6c2)!important;color:#0c1a1a!important;box-shadow:0 5px 16px #55d6c222!important}
+.primary-btn:hover{background:#d0ff8c!important}
+.pick-strip{background:#142e35!important;border-color:#31545a!important;color:#e1eeee!important}
+.pick-strip .pick-label{color:#b8f36b!important}.pick-strip>b{color:#eaf4f3!important}.pick-strip>strong{color:#b8f36b!important}
+.form-compare>div,.recent-results span,.season-result,.projection-grid>div,.win-prob-card{background:#0f1c29!important;border-color:#293e4e!important;color:#dbe8ea!important}
+.form-compare b,.calibration-row>span{color:#55d6c2!important}
+.form-compare strong,.season-result>strong,.projection-grid b{color:#edf5f5!important}
+.form-compare small,.form-compare span,.recent-results>b,.season-result>span,.season-result>small{color:#8399a9!important}
+.injury-row{border-color:#293e4e!important}.injury-row strong{color:#e4eff0!important}.injury-row span{color:#f2c36f!important}
+.calibration-track{background:#263b4b!important}.calibration-track>i{background:#55d6c2!important}.calibration-track>b{background:#b8f36b!important}
+.model-overview{background:linear-gradient(135deg,#142431,#10202b)!important;border-color:#2b4653!important}
+.model-section-head h3{color:#edf5f5!important}.model-confidence{background:#302a1c!important;border-color:#625337!important;color:#e8ca8d!important}
+.win-team span{color:#9bb0bd!important}.win-team b{color:#b8f36b!important}
+.prob-track{background:#263b4b!important}.prob-track i{background:#55d6c2!important}.win-prob-card:nth-child(2) .prob-track i{background:#b8f36b!important}
+.projection-grid small,.win-prob-card>small,.model-explain{color:#8da2b1!important}
+.import-panel textarea,.parlay-lab input,.parlay-lab select{background:#0c1824!important;color:#e6f0f1!important;border-color:#2b4050!important}
+.parlay-lab label{color:#9aafbc!important}
+.strategy-card{background:#2a281e!important;border-color:#5a5032!important}
+.strategy-card span,.strategy-card small,.strategy-card p{color:#c6b58d!important}.strategy-card strong{color:#b8f36b!important}
+.metric-row div{background:#0e1b28!important}.metric-row small{color:#849aaa!important}.metric-row b{color:#e2edef!important}
+.combo-row,.leg-row{border-color:#293e4e!important}.combo-row b,.leg-row b{color:#e3edef!important}.combo-row small,.leg-row small{color:#849aaa!important}
+.remove-btn{background:#142331!important;border-color:#2c4252!important;color:#9db0bc!important}
+.data-check{color:#8da2b1!important}.data-check b{color:#e6f0f1!important}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #b8f36b!important;outline-offset:3px!important}
+::selection{background:#b8f36b55;color:#fff!important}
+@media(max-width:800px){.hero{background:linear-gradient(120deg,#111e2b,#12303a)!important}}
