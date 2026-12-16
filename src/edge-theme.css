@@ -155,3 +155,39 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .market-backtest-card{background:#fff!important;border-color:#e2e8ee!important}
 @media(max-width:800px){.hero{background:linear-gradient(120deg,#102238,#214765)!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ALT PALETTE — GRAPHITE / COURTSIDE AMBER */
+:root{
+ --page:#f4f1ec;--surface:#fffdfa;--surface-soft:#f8f5f0;
+ --ink:#282725;--muted:#817c74;--line:#e7e0d6;
+ --navy:#292824;--navy-2:#3a3832;--blue:#bd642f;--blue-soft:#fbefe6;
+ --accent:#c8793f;--green:#32775b;--red:#b74c3f;
+}
+html,body{background:#f4f1ec!important;color:#282725!important}
+body{background:radial-gradient(ellipse at 88% 0%,rgba(189,100,47,.075),transparent 34rem),linear-gradient(180deg,#faf8f4,#f1ede6)!important}
+.topbar{background:rgba(255,253,250,.96)!important;border-bottom-color:#e7e0d6!important}
+.brand,.section-heading h2,.team-line b,.versus b,.final-score b,.panel-title,.matchup-head h3,.perf-card strong,.empty b,.daily-report-heading h3,.daily-report-market>b,.single-pick-card strong,.admin-market-inline-title b,.admin-market-inline-direction,.combo-row b,.leg-row b,.data-check b{color:#292824!important}
+.brand-mark{background:linear-gradient(145deg,#4a4035,#292824)!important}
+.site-heat strong,.panel-title svg,.perf-card svg,.date-nav>div svg,.game-prediction-summary strong,.win-team b,.single-pick-card b{color:#bd642f!important;-webkit-text-fill-color:#bd642f!important}
+.hero{background:linear-gradient(112deg,#292824 0%,#39352f 66%,#594334 100%)!important;border-color:#484137!important;box-shadow:0 16px 38px rgba(42,37,30,.14)!important}
+.hero .eyebrow,.section-heading .eyebrow{color:#e1a36f!important}
+.hero-stat{border-left-color:#d18a52!important}
+.hero .hero-stat strong,.hero-stat strong{color:#e9b17e!important;-webkit-text-fill-color:#e9b17e!important}
+.hero-orbit,.hero-visual:before{border-color:rgba(225,163,111,.24)!important}
+.tabs button.active{background:#292824!important}
+.section-heading:before{background:linear-gradient(180deg,#e3a16c,#b85e2d)!important}
+.game-card:before{background:linear-gradient(90deg,#9e4e26,#dc925b)!important}
+.game-card:hover{border-color:#d9b79b!important}
+.game-prediction-summary strong,.form-compare b,.calibration-row>span{color:#bd642f!important;-webkit-text-fill-color:#bd642f!important}
+.primary-btn{background:#34312c!important}.primary-btn:hover{background:#514337!important}
+.pick-strip{background:#faf2eb!important;border-color:#eed9c7!important}
+.pick-strip .pick-label{color:#a85a2e!important}.pick-strip>strong{color:#bd642f!important;-webkit-text-fill-color:#bd642f!important}
+.notice{background:#fbf3e9!important;border-color:#efdfcb!important;color:#846447!important}
+.model-confidence{background:#fbf1e8!important;border-color:#eed9c6!important;color:#98613c!important}
+.prob-track i{background:#bd642f!important}.win-prob-card:nth-child(2) .prob-track i{background:#d5a06f!important}
+.strategy-card{background:#fbf2e9!important;border-color:#edddcc!important}
+.strategy-card strong{color:#a75b30!important}
+.calibration-track>i{background:#bd642f!important}.calibration-track>b{background:#d9a06d!important}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:#cf8752!important}
+::selection{background:#f0d5bf!important;color:#292824!important}
+@media(max-width:800px){.hero{background:linear-gradient(120deg,#292824,#594334)!important}}
