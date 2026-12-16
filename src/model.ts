@@ -8,6 +8,26 @@ export type RosterData = { updatedAt: string; source: string; teams: Record<stri
 export type TeamMetricRow = { teamId: string; abbreviation: string; updatedAt: string; stale?: boolean; offensiveRating?: number; defensiveRating?: number; netRating?: number; pace?: number; trueShootingPct?: number; turnoverPct?: number; reboundPct?: number; gamesPlayed?: number }
 export type TeamMetricsData = { updatedAt: string; season: string; source: string; status: string; teams: Record<string, TeamMetricRow> }
 export type ProbabilityCalibrator = { a: number; b: number; trainingSamples: number }
+
+// Chronological ledger validation: train on 208 November games, test on 87 December games.
+// Residual regression: actualTotal - rawProjection = 96.405324 - 0.425537 * rawProjection.
+// Untouched December holdout: MAE 15.132 -> 14.090; RMSE 18.728 -> 17.554.
+export const TOTAL_PROJECTION_CALIBRATION = {
+  intercept: 96.405324,
+  slope: -0.425537,
+  residualMean: 0.549,
+  residualStdDev: 17.647,
+  trainingSamples: 208,
+  holdoutSamples: 87,
+  baselineMae: 15.132,
+  calibratedMae: 14.090,
+  baselineRmse: 18.728,
+  calibratedRmse: 17.554
+} as const
+export function calibrateTotalProjection(rawTotal:number){
+  if(!Number.isFinite(rawTotal))return rawTotal
+  return rawTotal+TOTAL_PROJECTION_CALIBRATION.intercept+TOTAL_PROJECTION_CALIBRATION.slope*rawTotal
+}
 export type MarketErrorCalibration = { marginMean:number; marginStdDev:number; totalMean:number; totalStdDev:number; trainingSamples:number; spreadValidated:boolean; totalsValidated:boolean; moneylineRecommendationReady?:boolean; spreadRecommendationReady?:boolean; totalsRecommendationReady?:boolean; spread?:{sampleSize:number;rawBrier:number;calibratedBrier:number;improved:boolean}; totals?:{sampleSize:number;rawBrier:number;calibratedBrier:number;improved:boolean}; evaluationMethod?:string }
 export type ModelResult = {
   available: boolean; reason?: string; homeRecord: string; awayRecord: string;
@@ -76,8 +96,11 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
   const rawHome=((hm!.offensiveRating!+am!.defensiveRating!)/2)*pace/100+2.0
   const rawAway=((am!.offensiveRating!+hm!.defensiveRating!)/2)*pace/100
   const hiImpact=injuryImpact(hasFreshOfficialInjuryReport(injuries,[game.home.abbreviation,game.away.abbreviation])?hi:[]),aiImpact=injuryImpact(hasFreshOfficialInjuryReport(injuries,[game.home.abbreviation,game.away.abbreviation])?ai:[])
-  const projectedHome=Math.max(70,rawHome-hiImpact.points),projectedAway=Math.max(70,rawAway-aiImpact.points)
-  const projectedMargin=projectedHome-projectedAway,projectedTotal=projectedHome+projectedAway
+  const rawProjectedHome=Math.max(70,rawHome-hiImpact.points),rawProjectedAway=Math.max(70,rawAway-aiImpact.points)
+  const projectedMargin=rawProjectedHome-rawProjectedAway
+  const projectedTotal=calibrateTotalProjection(rawProjectedHome+rawProjectedAway)
+  const totalAdjustment=projectedTotal-(rawProjectedHome+rawProjectedAway)
+  const projectedHome=rawProjectedHome+totalAdjustment/2,projectedAway=rawProjectedAway+totalAdjustment/2
   const games=Math.min(hm!.gamesPlayed??0,am!.gamesPlayed??0)
   const injuryRisk=injuryRiskLevel(injuries,[...hi,...ai],[game.home.abbreviation,game.away.abbreviation])
   const confidence:ModelResult['confidence']=injuryRisk==='待確認'?'低':injuryRisk==='偏高'?'低':games>=15?'中':'低'
@@ -122,7 +145,8 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
  // Independent totals signal: blend the matchup score projection with both teams' recent game-total environment.
  // Keep the live totals formula aligned with the historical walk-forward backtest.
  // Pace remains a diagnostic feature until a chronological holdout proves its incremental value.
- const projectedTotal=scoreBasedTotal*0.75+totalTrend*0.25
+ const rawProjectedTotal=scoreBasedTotal*0.75+totalTrend*0.25
+ const projectedTotal=calibrateTotalProjection(rawProjectedTotal)
  // Match the walk-forward backtest: estimate total uncertainty from the two teams' recent game-total dispersion.
  const recentGameTotals=[...hs,...as].map(x=>x.pointsFor+x.pointsAgainst).filter(Number.isFinite)
  const recentTotalMean=avg(recentGameTotals)
