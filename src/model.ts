@@ -147,11 +147,7 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
  // Pace remains a diagnostic feature until a chronological holdout proves its incremental value.
  const rawProjectedTotal=scoreBasedTotal*0.75+totalTrend*0.25
  const projectedTotal=calibrateTotalProjection(rawProjectedTotal)
- // Match the walk-forward backtest: estimate total uncertainty from the two teams' recent game-total dispersion.
- const recentGameTotals=[...hs,...as].map(x=>x.pointsFor+x.pointsAgainst).filter(Number.isFinite)
  // Use held-out forecast residual uncertainty, not the dispersion of individual team game totals.
- const recentTotalMean=avg(recentGameTotals)
- const recentTotalStdDev=Math.sqrt(avg(recentGameTotals.map(total=>(total-recentTotalMean)**2)))
  const totalStdDev=TOTAL_PROJECTION_CALIBRATION.residualStdDev
  const projectedHome=(projectedTotal+projectedMargin)/2,projectedAway=(projectedTotal-projectedMargin)/2
  const sample=Math.min(hs.length,as.length)
