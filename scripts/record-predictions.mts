@@ -1,6 +1,6 @@
 // Trigger a fresh verified NBA EDGE pregame prediction, Taiwan-odds, and settlement refresh.
 import { readFile, writeFile } from 'node:fs/promises'
-import { analyzeMatch, coverProbability, totalProbability, decimalExpectedValue, type TeamFormData, type InjuryData, type TeamMetricsData, type ProbabilityCalibrator, type MarketErrorCalibration } from '../src/model'
+import { analyzeMatch, coverProbability, totalProbability, decimalExpectedValue, TOTAL_PROJECTION_CALIBRATION, type TeamFormData, type InjuryData, type TeamMetricsData, type ProbabilityCalibrator, type MarketErrorCalibration } from '../src/model'
 
 type MarketPick = { side:string; teamSide?:'home'|'away'; line:number; price?:number; probability?:number; ev?:number; result?:'win'|'loss'|'push'|'ungraded' }
 type Row = { gameId:string; date:string; home:string; away:string; homeWin:number; awayWin:number; projectedMargin:number; projectedTotal:number; moneylineLean?:MarketPick; moneylinePick?:MarketPick; spreadLean?:MarketPick; totalLean?:MarketPick; spreadPick?:MarketPick; totalPick?:MarketPick; latestMarketReview?:{moneylinePick?:MarketPick;spreadPick?:MarketPick;totalPick?:MarketPick;updatedAt:string}; marketChangeHistory?:Array<{at:string;market:'moneyline'|'spread'|'total';from?:MarketPick;to?:MarketPick;reason:string}>; analysisChangeHistory?:Array<{at:string;changedFields:string[];from:Record<string,unknown>;to:Record<string,unknown>;reason:string}>; paceAdjustment?:number; totalTrend?:number|null; totalStdDev?:number; homeInjuryImpact?:number; awayInjuryImpact?:number; injuryRisk?:string; confidence?:'低'|'中'|'高'; marketRecommendationReadiness?:{moneyline:boolean;spread:boolean;total:boolean}; modelVersion?:string; stage?:'draft'|'official'; analysisStatus?:'draft'|'preliminary'|'final'; preliminaryAt?:string; finalAt?:string; openingSnapshot?:Record<string,unknown>; finalSnapshot?:Record<string,unknown>; capturedAt:string; lockedAt?:string; actualHome?:number; actualAway?:number; settledAt?:string; recoverySource?:string; revisionHistory?:Array<{at:string;requestTag:string;reason:string;previousSnapshot:Record<string,unknown>}> }
@@ -171,7 +171,7 @@ const makeMarketPicks=(event:any,prediction:any)=>{
   for(const x of totalRows)if(typeof x.point==='number'&&Number.isFinite(x.price)&&x.price>1){const k=x.book+'|'+x.point;totalGroups.set(k,[...(totalGroups.get(k)??[]),x])}
   const totalCandidates=([...totalGroups.values()].flatMap(pair=>{
     const over=pair.find(x=>/over|大/i.test(x.name)),under=pair.find(x=>/under|小/i.test(x.name));if(!over||!under)return []
-    return [over,under].map(x=>{const isOver=x===over;const probability=totalProbability(prediction.projectedTotal,x.point!,isOver,marketErrorCalibration?.totalsValidated?marketErrorCalibration.totalStdDev:prediction.totalStdDev,marketErrorCalibration?.totalsValidated?marketErrorCalibration.totalMean:0);return {side:isOver?'over':'under',line:x.point!,price:x.price,probability,ev:decimalExpectedValue(probability,x.price)}})
+    return [over,under].map(x=>{const isOver=x===over;const probability=totalProbability(prediction.projectedTotal,x.point!,isOver,TOTAL_PROJECTION_CALIBRATION.residualStdDev,TOTAL_PROJECTION_CALIBRATION.residualMean);return {side:isOver?'over':'under',line:x.point!,price:x.price,probability,ev:decimalExpectedValue(probability,x.price)}})
   })).sort((x,y)=>y.ev-x.ev)
   // Model leans remain available regardless of formal recommendation readiness.
   // Rebuild the next-slate snapshot only after the verified PlaySport Taiwan odds snapshot is present.
@@ -587,7 +587,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
          existing.openingSnapshot={homeWin:rolling.homeWin,awayWin:rolling.awayWin,projectedMargin:rolling.projectedMargin,projectedTotal:rolling.projectedTotal,moneylineLean:reviewedMarkets.moneylineLean??null,gameLevelQualityGate:reviewedMarkets.gameLevelQualityGate??null,spreadPick:reviewedMarkets.spreadPick??null,totalPick:reviewedMarkets.totalPick??null,capturedAt:now.toISOString()}
        }
        if(existing.stage==='draft' && existing.analysisStatus!=='preliminary') existing.analysisStatus='preliminary'
-      existing.modelVersion=`${backtest?.modelVersion??'recent-form-elo-v2.6-walkforward-calibrated'}-totals-pace-neutral`
+      existing.modelVersion=`${backtest?.modelVersion??'recent-form-elo-v2.6-walkforward-calibrated'}-totals-pace-neutral-total-regression-v1`
       existing.homeInjuryImpact=rolling.homeInjuryImpact
       existing.awayInjuryImpact=rolling.awayInjuryImpact
       existing.injuryRisk=rolling.injuryRisk
