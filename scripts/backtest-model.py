@@ -384,13 +384,13 @@ def market_backtest(predictions, error_calibration=None):
                 for model_weight in (0.0, 0.25, 0.5, 0.75):
                     selected = max(candidates, key=lambda x: model_weight*x['probability'] + (1-model_weight)*x['marketProbability'])
                     market_blend_by_game[str(model_weight)].setdefault(game_id, {})[market] = selected
-            qualified = [candidate for candidate in candidates
-                         if math.isfinite(candidate['ev']) and candidate['ev'] >= 0.025
-                         and math.isfinite(candidate['probability']) and candidate['probability'] >= 0.54]
-            if qualified:
-                pick = max(qualified, key=lambda x: x['ev'])
-                bets.append(pick)
-                qualified_by_game.setdefault(game_id, {})[market] = pick
+            # Match production selection exactly: probability-first direction, then EV gate.
+            # Do not backtest a different EV-first side than the member-facing forecast.
+            probability_pick = max(candidates, key=lambda x: x['probability'])
+            if (math.isfinite(probability_pick['ev']) and probability_pick['ev'] >= 0.025
+                    and math.isfinite(probability_pick['probability']) and probability_pick['probability'] >= 0.54):
+                bets.append(probability_pick)
+                qualified_by_game.setdefault(game_id, {})[market] = probability_pick
         decided = [b for b in bets if b['actual'] != 0.5]
         wins = sum(1 for b in decided if b['actual'] == 1)
         pushes = len(bets)-len(decided)
