@@ -120,7 +120,9 @@ export function analyzeMatch(game:{date:string;home:{id:string;abbreviation:stri
  const paceAdjustment=usablePaces.length===2?Math.max(-6,Math.min(6,(avg(usablePaces)-99)*1.7)):0
  // Totals use their own trend and uncertainty estimate; this is not a simple copy of the score sum.
  // Independent totals signal: blend the matchup score projection with both teams' recent game-total environment.
- const projectedTotal=scoreBasedTotal*0.75+totalTrend*0.25+paceAdjustment
+ // Keep the live totals formula aligned with the historical walk-forward backtest.
+ // Pace remains a diagnostic feature until a chronological holdout proves its incremental value.
+ const projectedTotal=scoreBasedTotal*0.75+totalTrend*0.25
  // Match the walk-forward backtest: estimate total uncertainty from the two teams' recent game-total dispersion.
  const recentGameTotals=[...hs,...as].map(x=>x.pointsFor+x.pointsAgainst).filter(Number.isFinite)
  const recentTotalMean=avg(recentGameTotals)
