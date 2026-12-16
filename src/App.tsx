@@ -640,38 +640,30 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
  const confidenceLabel=(pick:{probability:number;ev:number}|undefined,qualified:boolean,marketType:'spread'|'total')=>{if(!pick)return '';const strong=pick.ev>=0.08&&pick.probability>=0.60&&report?.confidence==='高'&&report.injuryRisk==='低';const prefix=useSaved?'賽前封存推薦':usePreliminary?'初步推薦':'推薦方向';const risks:string[]=[];if(pick.ev<0.025)risks.push('期望值偏低');if(pick.probability<0.54)risks.push('模型機率偏低');if(report?.confidence==='低')risks.push('信心偏低');if(report?.injuryRisk==='偏高')risks.push('傷兵風險偏高');if(report?.injuryRisk==='待確認')risks.push('傷兵狀態待確認');const calibrated=marketType==='spread'?marketErrorCalibration?.spreadValidated===true:marketErrorCalibration?.totalsValidated===true;const ready=marketType==='spread'?marketErrorCalibration?.spreadRecommendationReady===true:marketErrorCalibration?.totalsRecommendationReady===true;if(!useSaved&&!calibrated)risks.push('機率尚未通過跨季校準');if(!useSaved&&!ready)risks.push('市場樣本／ROI 未達正式推薦門檻');if(!qualified&&!risks.length)risks.push('優勢有限');return prefix+'｜'+(strong?'較強訊號':'一般訊號')+(risks.length?'（'+risks.join('、')+'）':'')}
  const spreadLabel=bestSpread?(bestSpread.isHome?game.home.abbreviation:game.away.abbreviation)+' '+(bestSpread.point!>0?'+':'')+bestSpread.point:''
  const totalLabel=bestTotal?(bestTotal.isOver?'大':'小')+' '+bestTotal.point:''
- // Members receive one best pick per game. The three underlying markets remain
-  // stored and graded independently; only an EV-qualified pick is eligible here.
-  const singleRecommendation = (() => {
-   if (!savedPrediction || (!useSaved && !usePreliminary)) return undefined
-   // Preliminary records must also be eligible for the member card. Read the
-   // opening snapshot first; official records continue to prefer the final snapshot.
-   const snapshot=(useSaved?savedPrediction.finalSnapshot:savedPrediction.openingSnapshot) as Record<string,unknown>|undefined
-   // Never promote a directional lean into the member's single formal recommendation.
-   // Only picks that passed the market's walk-forward validation gate are eligible.
-   const moneyline=(snapshot?.moneylinePick??savedPrediction.moneylinePick) as NonNullable<PredictionRecord['moneylinePick']>|undefined
-   const spread=(snapshot?.spreadPick??savedPrediction.spreadPick) as NonNullable<PredictionRecord['spreadPick']>|undefined
-   const total=(snapshot?.totalPick??savedPrediction.totalPick) as NonNullable<PredictionRecord['totalPick']>|undefined
-   const candidates = [
-    ...(moneyline ? [{market:'不讓分', key:'moneyline' as const, label:moneyline.side, pick:moneyline}] : []),
-    ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
-    ...(total ? [{market:'大小分', key:'totals' as const, label:(/over|大/i.test(total.side)?'大 ':'小 ')+total.line, pick:total}] : [])
-   ].filter(x => {
-    const basicEdge=typeof x.pick.probability==='number' && x.pick.probability>=0.54 && typeof x.pick.ev==='number' && x.pick.ev>=0.025
-    if(!basicEdge)return false
-    // Existing official snapshots are immutable historical records. Draft/preliminary
-    // picks must pass the current market-specific walk-forward readiness gate.
-    if(useSaved)return true
-    if(report?.confidence==='低'||report?.injuryRisk==='偏高'||report?.injuryRisk==='待確認')return false
-    const ready=x.key==='moneyline'
-     ? marketErrorCalibration?.moneylineRecommendationReady===true
-     : x.key==='spread'
-      ? marketErrorCalibration?.spreadRecommendationReady===true
-      : marketErrorCalibration?.totalsRecommendationReady===true
-    return ready
-   })
-   const selected=candidates.sort((a,b)=>(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity)||(b.pick.probability??0)-(a.pick.probability??0))[0]
-   if(!selected)return undefined
+ // Always show the strongest of the three independent market directions.
+ // Highest confidence is a directional ranking, not a claim of positive EV;
+ // qualification for formal betting value is displayed separately.
+ const singleRecommendation = (() => {
+  if (!savedPrediction || (!useSaved && !usePreliminary)) return undefined
+  const snapshot=(useSaved?savedPrediction.finalSnapshot:savedPrediction.openingSnapshot) as Record<string,unknown>|undefined
+  const moneyline=((snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
+  const spread=((snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
+  const total=((snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
+  const candidates = [
+   ...(moneyline ? [{market:'不讓分', key:'moneyline' as const, label:moneyline.side, pick:moneyline}] : []),
+   ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
+   ...(total ? [{market:'大小分', key:'totals' as const, label:(/over|大/i.test(total.side)?'大 ':'小 ')+total.line, pick:total}] : [])
+  ].filter(x=>typeof x.pick.probability==='number'&&Number.isFinite(x.pick.probability))
+  const selected=candidates.sort((a,b)=>(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity)||(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity))[0]
+  if(!selected)return undefined
+  const basicEdge=(selected.pick.probability??0)>=0.54&&(selected.pick.ev??-Infinity)>=0.025
+  const marketReady=selected.key==='moneyline'
+   ? marketErrorCalibration?.moneylineRecommendationReady===true
+   : selected.key==='spread'
+    ? marketErrorCalibration?.spreadRecommendationReady===true
+    : marketErrorCalibration?.totalsRecommendationReady===true
+  const riskClear=report?.confidence!=='低'&&report?.injuryRisk!=='偏高'&&report?.injuryRisk!=='待確認'
+  const qualified=useSaved||(basicEdge&&marketReady&&riskClear)
    let result=selected.pick.result
    if(useSaved&&done&&hasScore&&savedPrediction.stage==='official'&&savedPrediction.settledAt){
     const home=Number(game.home.score),away=Number(game.away.score)
@@ -686,7 +678,7 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
      }
     }
    }
-   return {...selected,result}
+   return {...selected,result,qualified}
   })()
   const unverified=done&&!useSaved&&ledgerStatus==='ready'
  const time = new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit'}).format(new Date(game.date))
@@ -718,7 +710,7 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
   <div className="game-top"><span className={done?'game-state done':live?'game-state live':'game-state'}>{done?'FINAL':live?'LIVE · '+(game.detail||'比賽進行中'):game.detail || '即將開賽'}</span><span>{done?'完賽':time+' 台灣時間'}</span></div>
   <div className="teams"><TeamLine team={game.away}/><div className="versus">{hasScore?<div className={'final-score'+(live?' live-score':'')}><b>{game.away.score}</b><small>:</small><b>{game.home.score}</b></div>:'VS'}</div><TeamLine team={game.home}/></div>
   <div className={"game-prediction-summary single-pick-summary"+(done&&singleRecommendation?.result==="win"?" pick-correct":done&&singleRecommendation?.result==="loss"?" pick-wrong":done&&singleRecommendation?.result==="push"?" pick-push":"")}>
-   <div className="pick-team-cell"><small>本場唯一推薦</small><b className={done?settlementClass(singleRecommendation?.result):''}>{singleRecommendation ? singleRecommendation.label : done ? '本場無封存合格推薦' : savedPrediction?.stage==='official' ? '本場暫無合格推薦' : usePreliminary ? '初步預測已產生｜正式推薦待封存' : ledgerStatus==='loading' ? '預測資料讀取中' : ledgerStatus==='error' ? '預測資料讀取失敗' : '初步預測尚未同步｜正式推薦待封存'}</b><strong>{singleRecommendation?.pick.probability!==undefined?(singleRecommendation.pick.probability*100).toFixed(1)+'%':'—'}</strong><em>{singleRecommendation ? singleRecommendation.market+' · EV '+((singleRecommendation.pick.ev??0)*100).toFixed(1)+'% · '+(done?settlementLabel(singleRecommendation.result):'待結算') : savedPrediction?.stage==='official' ? '三市場均未達正式推薦門檻，不以低品質方向湊數' : usePreliminary ? '目前顯示初步預測；正式推薦於賽前封存後確認' : ledgerStatus==='loading' ? '正在讀取本場預測紀錄' : ledgerStatus==='error' ? '預測資料暫時無法讀取，請稍後重試' : '本場尚無初步預測紀錄；完成模型分析與同步後才會顯示預測方向'}</em></div>
+   <div className="pick-team-cell"><small>本場唯一推薦</small><b className={done?settlementClass(singleRecommendation?.result):''}>{singleRecommendation ? singleRecommendation.label : done ? '本場無封存合格推薦' : savedPrediction?.stage==='official' ? '本場暫無合格推薦' : usePreliminary ? '初步預測已產生｜正式推薦待封存' : ledgerStatus==='loading' ? '預測資料讀取中' : ledgerStatus==='error' ? '預測資料讀取失敗' : '初步預測尚未同步｜正式推薦待封存'}</b><strong>{singleRecommendation?.pick.probability!==undefined?(singleRecommendation.pick.probability*100).toFixed(1)+'%':'—'}</strong><em>{singleRecommendation ? singleRecommendation.market+' · EV '+((singleRecommendation.pick.ev??0)*100).toFixed(1)+'% · '+(singleRecommendation.qualified?'符合正式推薦條件':'三市場最高信心方向／優勢未確認')+' · '+(done?settlementLabel(singleRecommendation.result):'待結算') : savedPrediction?.stage==='official' ? '三市場均未達正式推薦門檻，不以低品質方向湊數' : usePreliminary ? '目前顯示初步預測；正式推薦於賽前封存後確認' : ledgerStatus==='loading' ? '正在讀取本場預測紀錄' : ledgerStatus==='error' ? '預測資料暫時無法讀取，請稍後重試' : '本場尚無初步預測紀錄；完成模型分析與同步後才會顯示預測方向'}</em></div>
    <div><small>模型預測比分</small><b>{projectedAway!==undefined&&projectedHome!==undefined?projectedAway.toFixed(0)+' : '+projectedHome.toFixed(0):'—'}</b><em>{useSaved?'正式封存':pendingFinalization?'等待賽前最終確認':'模型初估'}</em></div>
   </div>
  </button>
