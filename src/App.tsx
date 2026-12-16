@@ -656,7 +656,20 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
     ...(moneyline ? [{market:'不讓分', key:'moneyline' as const, label:moneyline.side, pick:moneyline}] : []),
     ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
     ...(total ? [{market:'大小分', key:'totals' as const, label:(/over|大/i.test(total.side)?'大 ':'小 ')+total.line, pick:total}] : [])
-   ].filter(x => typeof x.pick.probability==='number' && x.pick.probability>=0.54 && typeof x.pick.ev==='number' && x.pick.ev>=0.025)
+   ].filter(x => {
+    const basicEdge=typeof x.pick.probability==='number' && x.pick.probability>=0.54 && typeof x.pick.ev==='number' && x.pick.ev>=0.025
+    if(!basicEdge)return false
+    // Existing official snapshots are immutable historical records. Draft/preliminary
+    // picks must pass the current market-specific walk-forward readiness gate.
+    if(useSaved)return true
+    if(report?.confidence==='低'||report?.injuryRisk==='偏高'||report?.injuryRisk==='待確認')return false
+    const ready=x.key==='moneyline'
+     ? marketErrorCalibration?.moneylineRecommendationReady===true
+     : x.key==='spread'
+      ? marketErrorCalibration?.spreadRecommendationReady===true
+      : marketErrorCalibration?.totalsRecommendationReady===true
+    return ready
+   })
    const selected=candidates.sort((a,b)=>(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity)||(b.pick.probability??0)-(a.pick.probability??0))[0]
    if(!selected)return undefined
    let result=selected.pick.result
