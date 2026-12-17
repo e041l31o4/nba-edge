@@ -714,10 +714,19 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
   if(market==='totals'){const diff=h+a-pick.line;return Math.abs(diff)<1e-9?'push':((/^(over|大)$/i.test(pick.side)&&diff>0)||(/^(under|小)$/i.test(pick.side)&&diff<0))?'win':'loss'}
   return pick.result
  }
+ const moneylineQuote=cardMoneyline.length
+  ? '運彩盤：'+cardMoneyline.map(x=>x.name+' '+x.price.toFixed(2)).join('／')
+  : '運彩盤：尚無資料'
+ const spreadQuote=cardSpread.length
+  ? '運彩盤：'+cardSpread.map(x=>x.name+' '+(typeof x.point==='number'?(x.point>0?'+':'')+x.point:'')+' '+x.price.toFixed(2)).join('／')
+  : '運彩盤：尚無資料'
+ const totalQuote=cardTotals.length
+  ? '運彩盤：'+cardTotals.map(x=>(/over|大/i.test(x.name)?'大':'小')+' '+x.point+' '+x.price.toFixed(2)).join('／')
+  : '運彩盤：尚無資料'
  const adminRows=[
-  {key:'moneyline',label:'不讓分',pick:adminMoneyline,result:adminGrade('moneyline',adminMoneyline),direction:adminMoneyline?.side??'無方向'},
-  {key:'spread',label:'讓分',pick:adminSpread,result:adminGrade('spread',adminSpread),direction:adminSpread?adminSpread.side+' '+(adminSpread.line>0?'+':'')+adminSpread.line:'無方向'},
-  {key:'totals',label:'大小分',pick:adminTotal,result:adminGrade('totals',adminTotal),direction:adminTotal?((/over|大/i.test(adminTotal.side)?'大 ':'小 ')+adminTotal.line):'無方向'}
+  {key:'moneyline',label:'不讓分',pick:adminMoneyline,result:adminGrade('moneyline',adminMoneyline),direction:adminMoneyline?.side??'無方向',quote:moneylineQuote},
+  {key:'spread',label:'讓分',pick:adminSpread,result:adminGrade('spread',adminSpread),direction:adminSpread?adminSpread.side+' '+(adminSpread.line>0?'+':'')+adminSpread.line:'無方向',quote:spreadQuote},
+  {key:'totals',label:'大小分',pick:adminTotal,result:adminGrade('totals',adminTotal),direction:adminTotal?((/over|大/i.test(adminTotal.side)?'大 ':'小 ')+adminTotal.line):'無方向',quote:totalQuote}
  ]
  const adminResultText=(result?:string)=>result==='win'?'🟢 命中':result==='loss'?'🔴 未中':result==='push'?'⚪ 走水':done?'待核對':'待結算'
  return <><button className={'game-card'+(unverified?' prediction-unverified':'')} onClick={onClick}>
@@ -734,7 +743,7 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
   <div className="admin-market-inline-grid">{canSeeFullMarkets?adminRows.map(row=><div className="admin-market-inline-item" key={row.key}>
    <div className="admin-market-inline-head"><b>{row.label}</b><strong>{adminResultText(row.result)}</strong></div>
    <div className="admin-market-inline-direction">{row.direction}</div>
-   <div className="admin-market-inline-meta">模型機率 {typeof row.pick?.probability==='number'?(row.pick.probability*100).toFixed(1)+'%':'—'} · EV {typeof row.pick?.ev==='number'?(row.pick.ev*100).toFixed(1)+'%':'—'} · 賠率 {typeof row.pick?.price==='number'?row.pick.price.toFixed(2):'—'}</div>
+   <div className="admin-market-inline-meta">模型機率 {typeof row.pick?.probability==='number'?(row.pick.probability*100).toFixed(1)+'%':'—'} · EV {typeof row.pick?.ev==='number'?(row.pick.ev*100).toFixed(1)+'%':'—'} · 賠率 {typeof row.pick?.price==='number'?row.pick.price.toFixed(2):'—'}<br/>{row.quote}</div>
   </div>):['不讓分','讓分','大小分'].map(label=><div className="admin-market-inline-item" key={label}>
    <div className="admin-market-inline-head"><b>{label}</b><strong>尚未公開</strong></div>
    <div className="admin-market-inline-direction">🔒 預測內容暫時鎖定</div>
