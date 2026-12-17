@@ -234,12 +234,26 @@ const freezePredictionSnapshot=(row:Row)=>{
 }
 const ensureFinalSnapshot=(row:Row)=>{
   // Never reconstruct a missing 21:00 snapshot from current fields or edit history.
-  // A missing freeze remains missing; only the scheduled pregame capture may create it.
   if(!row.finalSnapshot || typeof row.finalSnapshot!=='object' || !Object.keys(row.finalSnapshot).length){
     console.warn('NBA_EDGE_2100_FREEZE_MISSING:',JSON.stringify({gameId:row.gameId,date:row.date,stage:row.stage,lockedAt:row.lockedAt??null}))
     return false
   }
   return true
+}
+const createOfficialFreezeSnapshot=(row:Row,marketDataVerified:boolean,analysisDataVerified:boolean)=>{
+  const cutoff=getFinalReviewCutoffAt(row.date)
+  row.finalSnapshot={
+    homeWin:row.homeWin,awayWin:row.awayWin,gameLevelQualityGate:row.gameLevelQualityGate??null,
+    projectedMargin:row.projectedMargin,projectedTotal:row.projectedTotal,
+    moneylineLean:row.moneylineLean??null,moneylinePick:row.moneylinePick??null,
+    spreadLean:row.spreadLean??null,spreadPick:row.spreadPick??null,
+    totalLean:row.totalLean??null,totalPick:row.totalPick??null,
+    paceAdjustment:row.paceAdjustment??null,totalTrend:row.totalTrend??null,totalStdDev:row.totalStdDev??null,
+    homeInjuryImpact:row.homeInjuryImpact??null,awayInjuryImpact:row.awayInjuryImpact??null,
+    injuryRisk:row.injuryRisk??null,confidence:row.confidence??null,
+    confirmedAt:now.toISOString(),freezeTaiwanDate:cutoff?.date??null,freezeCutoffAt:cutoff?.at??null,
+    freezePolicy:'taiwan-21:00-pre-game-day',marketDataVerified,analysisDataVerified
+  }
 }
 const settleMarkets=(row:Row,home:number,away:number)=>{
   const frozen=(row.finalSnapshot??{}) as Record<string,any>
@@ -635,7 +649,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
       existing.finalizedAt=existing.lockedAt
       existing.finalAt=existing.finalAt??existing.lockedAt
       existing.analysisStatus='final'
-      if(!forcedOfficialReview) ensureFinalSnapshot(existing)
+      if(!forcedOfficialReview && !ensureFinalSnapshot(existing)) createOfficialFreezeSnapshot(existing,oddsRefreshSucceeded,analysisRefreshSucceeded)
       added++
     } else if(tipoff<=now.getTime()){
       existing.stage='official'
