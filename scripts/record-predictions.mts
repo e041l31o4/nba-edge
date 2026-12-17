@@ -590,7 +590,16 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   // Existing draft rows must receive one final fresh analysis before the 21:00 lock.
   // The rolling-analysis branch below writes the updated values, then freezes the snapshot.
   if (existing && (existing.stage==='draft' || forcedOfficialReview)) {
-    if (existing.recoverySource && !forcedOfficialReview) continue
+    if (existing.recoverySource && !forcedOfficialReview) {
+      if(isFinalReviewReached(event.date)){
+        createOfficialFreezeSnapshot(existing,oddsRefreshSucceeded,analysisRefreshSucceeded)
+        existing.stage='official';existing.analysisStatus='final'
+        existing.finalAt=now.toISOString();existing.lockedAt=now.toISOString();existing.finalizedAt=now.toISOString()
+        added++
+        console.warn('NBA_EDGE_RECOVERY_ROW_FROZEN_WITHOUT_REGENERATION:',JSON.stringify({gameId:id,date:event.date,freezeCutoffAt:existing.finalSnapshot?.freezeCutoffAt??null}))
+      }
+      continue
+    }
     const game={date:event.date,home:{id:String(h.team?.id??''),abbreviation:String(h.team?.abbreviation??'—')},away:{id:String(a.team?.id??''),abbreviation:String(a.team?.abbreviation??'—')}}
     const rolling=enforceOfficialInjuryGate(analyzeMatch(game,form,injuries,calibrator,teamMetrics),game.home.abbreviation,game.away.abbreviation)
     if (rolling.available) {
