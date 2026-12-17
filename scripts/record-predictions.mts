@@ -27,15 +27,17 @@ const forceReviewTag = process.env.NBA_EDGE_FORCE_REVIEW_TAG ?? ''
 const tw = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(now)
 const twNoDash = tw.replace(/-/g,'')
 const taiwanDateKey=(value:string|Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value))
-const isFinalReviewReached=(gameDate:string)=>{
-  // Lock every game's complete prediction set at 21:00 Taiwan time on the
-  // calendar day before the game. This gives tomorrow's slate one stable cutoff.
+const getFinalReviewCutoffAt=(gameDate:string)=>{
   const localDate=taiwanDateKey(gameDate)
-  if(!localDate) return false
+  if(!localDate) return undefined
   const [y,m,d]=localDate.split('-').map(Number)
   const previousDay=new Date(Date.UTC(y,m-1,d-1)).toISOString().slice(0,10)
-  const cutoff=new Date(`${previousDay}T21:00:00+08:00`).getTime()
-  return Number.isFinite(cutoff) && now.getTime()>=cutoff
+  const cutoff=new Date(`${previousDay}T21:00:00+08:00`)
+  return Number.isFinite(cutoff.getTime())?{date:previousDay,at:cutoff.toISOString()}:undefined
+}
+const isFinalReviewReached=(gameDate:string)=>{
+  const cutoff=getFinalReviewCutoffAt(gameDate)
+  return !!cutoff && now.getTime()>=Date.parse(cutoff.at)
 }
 const [year, month, day] = tw.split('-').map(Number)
 const dateKeys = Array.from({length:9},(_,i)=>new Date(Date.UTC(year,month-1,day+i-1)).toISOString().slice(0,10).replace(/-/g,''))
@@ -231,18 +233,13 @@ const freezePredictionSnapshot=(row:Row)=>{
   return {homeWin:row.homeWin,awayWin:row.awayWin,gameLevelQualityGate:row.gameLevelQualityGate??null,projectedMargin:row.projectedMargin,projectedTotal:row.projectedTotal,moneylineLean:moneylineLean??null,moneylinePick:moneylinePick??null,spreadLean:spreadLean??null,totalLean:totalLean??null,spreadPick:spreadPick??null,totalPick:totalPick??null,paceAdjustment:row.paceAdjustment??null,totalTrend:row.totalTrend??null,totalStdDev:row.totalStdDev??null,homeInjuryImpact:row.homeInjuryImpact??null,awayInjuryImpact:row.awayInjuryImpact??null,injuryRisk:row.injuryRisk??null,confirmedAt:row.lockedAt??now.toISOString()}
 }
 const ensureFinalSnapshot=(row:Row)=>{
-  const recovered=freezePredictionSnapshot(row)
-  const current=(row.finalSnapshot??{}) as Record<string,unknown>
-  row.finalSnapshot={
-    ...recovered,...current,
-    moneylineLean:current.moneylineLean??recovered.moneylineLean,
-    moneylinePick:current.moneylinePick??recovered.moneylinePick,
-    spreadLean:current.spreadLean??recovered.spreadLean,
-    spreadPick:current.spreadPick??recovered.spreadPick,
-    totalLean:current.totalLean??recovered.totalLean,
-    totalPick:current.totalPick??recovered.totalPick,
-    confirmedAt:current.confirmedAt??current.lockedAt??recovered.confirmedAt
+  // Never reconstruct a missing 21:00 snapshot from current fields or edit history.
+  // A missing freeze remains missing; only the scheduled pregame capture may create it.
+  if(!row.finalSnapshot || typeof row.finalSnapshot!=='object' || !Object.keys(row.finalSnapshot).length){
+    console.warn('NBA_EDGE_2100_FREEZE_MISSING:',JSON.stringify({gameId:row.gameId,date:row.date,stage:row.stage,lockedAt:row.lockedAt??null}))
+    return false
   }
+  return true
 }
 const settleMarkets=(row:Row,home:number,away:number)=>{
   const frozen=(row.finalSnapshot??{}) as Record<string,any>
@@ -287,14 +284,18 @@ const settleMarkets=(row:Row,home:number,away:number)=>{
   if(totalLean)row.totalLean=totalLean
   if(totalPick)row.totalPick=totalPick
   // Keep the frozen selections unchanged; append only their settlement outcomes.
-  row.finalSnapshot={
-    ...frozen,
-    ...(moneylineLean?{moneylineLean}:{}),
-    ...(moneylinePick?{moneylinePick}:{}),
-    ...(spreadLean?{spreadLean}:{}),
-    ...(spreadPick?{spreadPick}:{}),
-    ...(totalLean?{totalLean}:{}),
-    ...(totalPick?{totalPick}:{})
+  // Settlement may append result lights to a real 21:00 freeze, but must never
+  // manufacture a finalSnapshot for a game whose scheduled freeze was missed.
+  if(row.finalSnapshot && Object.keys(row.finalSnapshot).length){
+    row.finalSnapshot={
+      ...frozen,
+      ...(moneylineLean?{moneylineLean}:{}),
+      ...(moneylinePick?{moneylinePick}:{}),
+      ...(spreadLean?{spreadLean}:{}),
+      ...(spreadPick?{spreadPick}:{}),
+      ...(totalLean?{totalLean}:{}),
+      ...(totalPick?{totalPick}:{})
+    }
   }
 }
 
@@ -542,6 +543,12 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
     continue
   }
   if (existing && existing.stage==='official' && !forcedOfficialReview) continue
+  // If the 21:00 cutoff was missed and the game has already started, do not
+  // create a late "official" pick from live or post-tipoff information.
+  if(tipoff<=now.getTime() && (!existing || existing.stage!=='official' || !existing.finalSnapshot)){
+    console.warn('NBA_EDGE_LATE_FREEZE_REFUSED:',JSON.stringify({gameId:id,date:event.date,existingStage:existing?.stage??null,hasFinalSnapshot:!!existing?.finalSnapshot}))
+    continue
+  }
   // Missing odds must not block independent score and win forecasts.
   // Market picks are refreshed only when this run explicitly confirms fresh odds.
   if (!canGeneratePredictions) continue
@@ -624,10 +631,10 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   const game={date:event.date,home:{id:String(h.team?.id??''),abbreviation:String(h.team?.abbreviation??'—')},away:{id:String(a.team?.id??''),abbreviation:String(a.team?.abbreviation??'—')}}
   const prediction=enforceOfficialInjuryGate(analyzeMatch(game,form,injuries,calibrator,teamMetrics),game.home.abbreviation,game.away.abbreviation)
   if (!prediction.available) continue
-  const stage:Row['stage']=isFinalReviewReached(event.date)||tipoff<=now.getTime()?'official':'draft'
+  const stage:Row['stage']=isFinalReviewReached(event.date)?'official':'draft'
   const markets=makeMarketPicks(event,prediction)
   const hasOpeningMarket=(oddsPayload?.games??[]).some(g=>g.home_team.toLowerCase()===String(h.team?.name??h.team?.displayName??'').toLowerCase()&&g.away_team.toLowerCase()===String(a.team?.name??a.team?.displayName??'').toLowerCase()&&(g.bookmakers??[]).some(b=>(b.markets??[]).some(m=>(m.outcomes??[]).length>0)))
-   const row:Row={gameId:id,date:event.date,home:game.home.abbreviation,away:game.away.abbreviation,analysisStatus:stage==='official'?'final':'preliminary',preliminaryAt:now.toISOString(),openingSnapshot:{homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,moneylineLean:markets.moneylineLean??null,moneylinePick:markets.moneylinePick??null,spreadLean:markets.spreadLean??null,totalLean:markets.totalLean??null,spreadPick:markets.spreadPick??null,totalPick:markets.totalPick??null,capturedAt:now.toISOString()},...(stage==='official'?{finalAt:now.toISOString(),finalSnapshot:{homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,moneylineLean:markets.moneylineLean??null,moneylinePick:markets.moneylinePick??null,spreadLean:markets.spreadLean??null,totalLean:markets.totalLean??null,spreadPick:markets.spreadPick??null,totalPick:markets.totalPick??null,confirmedAt:now.toISOString()}}:{}),homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,...markets,paceAdjustment:prediction.paceAdjustment,totalTrend:prediction.totalTrend,totalStdDev:prediction.totalStdDev,homeInjuryImpact:prediction.homeInjuryImpact,awayInjuryImpact:prediction.awayInjuryImpact,injuryRisk:prediction.injuryRisk,confidence:prediction.confidence,marketRecommendationReadiness:markets.recommendationReadiness??{moneyline:false,spread:false,total:false},moneylineLean:markets.moneylineLean,moneylinePick:markets.moneylinePick,spreadLean:markets.spreadLean,totalLean:markets.totalLean,modelVersion:`${backtest?.modelVersion??'recent-form-elo-v2.6-walkforward-calibrated'}-totals-pace-neutral-total-regression-v1`,stage,capturedAt:now.toISOString(),...(stage==='official'?{lockedAt:now.toISOString(),finalizedAt:now.toISOString()}:{})}
+   const row:Row={gameId:id,date:event.date,home:game.home.abbreviation,away:game.away.abbreviation,analysisStatus:stage==='official'?'final':'preliminary',preliminaryAt:now.toISOString(),openingSnapshot:{homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,moneylineLean:markets.moneylineLean??null,moneylinePick:markets.moneylinePick??null,spreadLean:markets.spreadLean??null,totalLean:markets.totalLean??null,spreadPick:markets.spreadPick??null,totalPick:markets.totalPick??null,capturedAt:now.toISOString()},...(stage==='official'?{finalAt:now.toISOString(),finalSnapshot:{homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,moneylineLean:markets.moneylineLean??null,moneylinePick:markets.moneylinePick??null,spreadLean:markets.spreadLean??null,totalLean:markets.totalLean??null,spreadPick:markets.spreadPick??null,totalPick:markets.totalPick??null,confirmedAt:now.toISOString(),freezeTaiwanDate:getFinalReviewCutoffAt(event.date)?.date??null,freezeCutoffAt:getFinalReviewCutoffAt(event.date)?.at??null,freezePolicy:'taiwan-21:00-pre-game-day'}}:{}),homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,...markets,paceAdjustment:prediction.paceAdjustment,totalTrend:prediction.totalTrend,totalStdDev:prediction.totalStdDev,homeInjuryImpact:prediction.homeInjuryImpact,awayInjuryImpact:prediction.awayInjuryImpact,injuryRisk:prediction.injuryRisk,confidence:prediction.confidence,marketRecommendationReadiness:markets.recommendationReadiness??{moneyline:false,spread:false,total:false},moneylineLean:markets.moneylineLean,moneylinePick:markets.moneylinePick,spreadLean:markets.spreadLean,totalLean:markets.totalLean,modelVersion:`${backtest?.modelVersion??'recent-form-elo-v2.6-walkforward-calibrated'}-totals-pace-neutral-total-regression-v1`,stage,capturedAt:now.toISOString(),...(stage==='official'?{lockedAt:now.toISOString(),finalizedAt:now.toISOString()}:{})}
   if (existing) {
     Object.assign(existing,row)
     if (stage==='official') added++
