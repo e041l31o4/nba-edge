@@ -24,7 +24,8 @@ export async function getOdds(): Promise<OddsRecord | null> {
 }
 export function marketFor(game: Game, odds: OddsRecord | null) {
   const gameStart=Date.parse(game.date)
-  const found = odds?.games.find(g => g.home_team.toLowerCase() === game.home.name.toLowerCase() && g.away_team.toLowerCase() === game.away.name.toLowerCase() && Number.isFinite(Date.parse(g.commence_time)) && Math.abs(Date.parse(g.commence_time)-gameStart)<60_000)
+  const matchesTeam=(source:string,team:Team)=>{const normalize=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,'');const a=normalize(source);const aliases=[team.name,team.displayName,team.abbreviation,team.displayName.split(' ').slice(-1)[0]].map(normalize).filter(x=>x.length>=2);return aliases.some(alias=>a===alias||a.includes(alias)||alias.includes(a))};
+  const found = odds?.games.find(g => matchesTeam(g.home_team,game.home) && matchesTeam(g.away_team,game.away) && Number.isFinite(Date.parse(g.commence_time)) && Math.abs(Date.parse(g.commence_time)-gameStart)<60_000)
   if (!found) return null
   const books = (found.bookmakers ?? []).filter(b => b.title.includes('玩運彩「運彩盤」欄位'))
   const spread = books.flatMap(b => b.markets.filter(m => m.key === 'spreads').flatMap(m => m.outcomes.map(o => ({ book: b.title, name: o.name, point: o.point, price: o.price }))))
