@@ -191,6 +191,12 @@ export function summarizeSelectedRecommendations(records:PredictionRecord[]){
     if(record.stage!=='official'||!record.settledAt||!Number.isFinite(record.actualHome)||!Number.isFinite(record.actualAway))continue
     gamesWithOfficialResult++
     const home=Number(record.actualHome),away=Number(record.actualAway)
+    const frozen=(record.finalSnapshot??{}) as Record<string,unknown>
+    const recovered=frozen.uniqueRecommendation as {market?:'moneyline'|'spread'|'totals';pick?:LedgerPick}|undefined
+    if(recovered?.pick&&(['moneyline','spread','totals'] as const).includes(recovered.market as 'moneyline'|'spread'|'totals')){
+      tallyOutcome(tally,gradeLedgerPick(recovered.pick,recovered.market as LedgerMarket,home,away))
+      continue
+    }
     const candidates=[
       {market:'moneyline' as const,pick:frozenPick(record,'moneylinePick',record.moneylinePick)},
       {market:'spread' as const,pick:frozenPick(record,'spreadPick',record.spreadPick)},
