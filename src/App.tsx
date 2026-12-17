@@ -552,13 +552,6 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
  const totalSettlement=settledTotalResult
  const settlementLabel=(result?:string)=>result==='win'?'過關':result==='loss'?'未過':result==='push'?'走水':'尚未結算'
  const settlementClass=(result?:string)=>result==='win'?'pick-correct':result==='loss'?'pick-wrong':''
- // Card recommendations only use the Taiwan Sports Lottery market feed, never international odds.
- const lotteryGame=odds?.source?.toLowerCase().includes('taiwan sports lottery')
-  ? odds.games.find(x=>teamNameMatches(x.home_team,game.home)&&teamNameMatches(x.away_team,game.away)&&Number.isFinite(Date.parse(x.commence_time))&&Math.abs(Date.parse(x.commence_time)-Date.parse(game.date))<60_000)
-  : undefined
- const lotteryBooks=lotteryGame?.bookmakers??[]
- const cardSpread=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='spreads').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,point:o.point,price:o.price}))))
- const cardTotals=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='totals').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,point:o.point,price:o.price}))))
  const teamNameMatches=(sourceName:string,team:Game['home'])=>{
   const normalize=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,'')
   const source=normalize(sourceName)
@@ -566,6 +559,13 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
     .map(normalize).filter(value=>value.length>=2)
   return aliases.some(alias=>source===alias||source.includes(alias)||alias.includes(source))
  }
+ // Card recommendations only use the Taiwan Sports Lottery market feed, never international odds.
+ const lotteryGame=odds?.source?.toLowerCase().includes('taiwan sports lottery')
+  ? odds.games.find(x=>teamNameMatches(x.home_team,game.home)&&teamNameMatches(x.away_team,game.away)&&Number.isFinite(Date.parse(x.commence_time))&&Math.abs(Date.parse(x.commence_time)-Date.parse(game.date))<60_000)
+  : undefined
+ const lotteryBooks=lotteryGame?.bookmakers??[]
+ const cardSpread=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='spreads').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,point:o.point,price:o.price}))))
+ const cardTotals=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='totals').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,point:o.point,price:o.price}))))
  const cardMoneyline=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='h2h').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,price:o.price}))))
  const matchesTeam=(outcome:string,team:Game['home'])=>{
   // Taiwan Sports Lottery may label NBA teams in Traditional Chinese while ESPN
