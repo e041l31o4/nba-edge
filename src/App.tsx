@@ -470,7 +470,7 @@ function DailySettlementReport({games,records,date}:{games:Game[];records:Predic
           <span className="daily-red">紅 {report.allMarkets.losses}</span>
           <span className="daily-push">走 {report.allMarkets.pushes}</span>
         </div>
-        <div className="daily-report-meta">共 {report.allMarkets.wins+report.allMarkets.losses+report.allMarkets.pushes+report.allMarkets.noDirection} 個分析方向 · 已結算 {report.allMarkets.wins+report.allMarkets.losses+report.allMarkets.pushes} 個 · 命中率 {report.allMarkets.hitRate===null?'—':(report.allMarkets.hitRate*100).toFixed(1)+'%'}</div>
+        <div className="daily-report-meta">共 {report.allMarkets.wins+report.allMarkets.losses+report.allMarkets.pushes+report.allMarkets.noDirection+report.allMarkets.unavailable} 個分析方向 · 已結算 {report.allMarkets.wins+report.allMarkets.losses+report.allMarkets.pushes+report.allMarkets.noDirection} 個 · 命中率 {report.allMarkets.hitRate===null?'—':(report.allMarkets.hitRate*100).toFixed(1)+'%'}</div>
         <div className="daily-report-recommendation">無方向 {report.allMarkets.noDirection} 個 · 待結算 {report.allMarkets.unavailable} 個</div>
       </article>
       {rows.map(row=><article className="daily-report-market" key={row.key}>
@@ -480,7 +480,7 @@ function DailySettlementReport({games,records,date}:{games:Game[];records:Predic
           <span className="daily-red">紅 {row.analysis.losses}</span>
           <span className="daily-push">走 {row.analysis.pushes}</span>
         </div>
-        <div className="daily-report-meta">方向命中率：{row.analysis.hitRate===null?'—':(row.analysis.hitRate*100).toFixed(1)+'%'} · 無方向 {row.analysis.noDirection} · 未結算 {row.analysis.unavailable}</div>
+        <div className="daily-report-meta">共 {row.analysis.wins+row.analysis.losses+row.analysis.pushes+row.analysis.noDirection+row.analysis.unavailable} 個方向 · 命中率 {row.analysis.hitRate===null?'—':(row.analysis.hitRate*100).toFixed(1)+'%'} · 無方向 {row.analysis.noDirection} · 未結算 {row.analysis.unavailable}</div>
       </article>)}
     </div>
     <p className="daily-report-footnote">綠／紅／走依賽前最終封存的三市場推薦方向判定；每場均保留不讓分、讓分與大小分方向，低期望值、低信心或傷兵未明會標示風險，不會因此隱藏推薦。無可用盤口才列為無方向，未完成正式結算不納入命中率。</p>
