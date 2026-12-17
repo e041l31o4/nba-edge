@@ -669,7 +669,7 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
   const riskClear=report?.confidence!=='低'&&report?.injuryRisk!=='偏高'&&report?.injuryRisk!=='待確認'
   const qualified=useSaved||(basicEdge&&marketReady&&riskClear)
    let result=selected.pick.result
-   if(useSaved&&done&&hasScore&&savedPrediction.stage==='official'&&savedPrediction.settledAt){
+   if(done&&hasScore){
     const home=Number(game.home.score),away=Number(game.away.score)
     if(Number.isFinite(home)&&Number.isFinite(away)){
      if(selected.key==='moneyline')result=selected.pick.teamSide==='home'?(home>away?'win':'loss'):(away>home?'win':'loss')
