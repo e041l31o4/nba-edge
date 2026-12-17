@@ -139,6 +139,9 @@ jobs:
         run: python scripts/refresh-playsport-taiwan-odds.py
       - name: Verify fresh PlaySport markets for the complete Taiwan slate
         id: playsport_gate
+        # A missing odds feed must not cancel the independent 21:00 freeze/settlement ledger.
+        # The capture script records data-quality flags and refuses to present an incomplete freeze as a verified pick.
+        continue-on-error: true
         env:
           TARGET_TAIWAN_DATE: ${{ vars.NBA_EDGE_TARGET_TAIWAN_DATE }}
         run: |
@@ -238,8 +241,6 @@ jobs:
         env:
           NBA_EDGE_ODDS_REFRESH_SUCCESS: ${{ steps.playsport_gate.outputs.verified == 'true' }}
           NBA_EDGE_ANALYSIS_REFRESH_SUCCESS: ${{ steps.analysis_refresh.outcome == 'success' }}
-          NBA_EDGE_FORCE_REVIEW_DATE: '2026-11-30'
-          NBA_EDGE_FORCE_REVIEW_TAG: 'user-request-2026-11-29-full-review-v3'
         run: npx --yes tsx scripts/record-predictions.mts
       - name: Freeze and publish each football fixture before its own kickoff
         continue-on-error: true
