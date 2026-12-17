@@ -644,8 +644,12 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
  // Highest confidence is a directional ranking, not a claim of positive EV;
  // qualification for formal betting value is displayed separately.
  const singleRecommendation = (() => {
-  if (!savedPrediction || (!useSaved && !usePreliminary)) return undefined
-  const snapshot=(useSaved?savedPrediction.finalSnapshot:savedPrediction.openingSnapshot) as Record<string,unknown>|undefined
+  if (!savedPrediction || (!useSaved && !usePreliminary && !done)) return undefined
+  // Recover the single-pick summary for completed games from the last pre-tip
+  // audit entry when the finalization job failed. This fallback is intentionally
+  // isolated from the three market cards and their existing result lights.
+  const historySnapshot=(done?[...(savedPrediction.analysisChangeHistory??[])].reverse().find(entry=>entry.to && (entry.to.moneylineLean||entry.to.moneylinePick||entry.to.spreadLean||entry.to.spreadPick||entry.to.totalLean||entry.to.totalPick))?.to:undefined) as Record<string,unknown>|undefined
+  const snapshot=(useSaved?savedPrediction.finalSnapshot:usePreliminary?savedPrediction.openingSnapshot:historySnapshot) as Record<string,unknown>|undefined
   const moneyline=((snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
   const spread=((snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
   const total=((snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
