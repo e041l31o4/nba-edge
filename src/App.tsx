@@ -655,7 +655,16 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
   if (!savedPrediction || (!useSaved && !usePreliminary && !done)) return undefined
   // A completed-game unique recommendation must come only from the immutable
   // 21:00 official finalSnapshot. Never substitute current fields or edit history.
-  const snapshot=(done||useSaved?savedPrediction.finalSnapshot:usePreliminary?savedPrediction.openingSnapshot:undefined) as Record<string,unknown>|undefined
+  // Before the 21:00 official freeze, show the latest live draft analysis.
+  // The immutable openingSnapshot is historical context, not today's current preliminary direction.
+  const snapshot=(done||useSaved?savedPrediction.finalSnapshot:usePreliminary?{
+   moneylineLean:savedPrediction.moneylineLean,
+   moneylinePick:savedPrediction.moneylinePick,
+   spreadLean:savedPrediction.spreadLean,
+   spreadPick:savedPrediction.spreadPick,
+   totalLean:savedPrediction.totalLean,
+   totalPick:savedPrediction.totalPick
+  }:undefined) as Record<string,unknown>|undefined
   const hasFrozenSnapshot=!!snapshot&&Object.keys(snapshot).length>0
   if ((done||useSaved) && (savedPrediction.stage!=='official'||!hasFrozenSnapshot||snapshot?.marketDataVerified===false||snapshot?.analysisDataVerified===false)) return undefined
   const moneyline=((done||useSaved)?(snapshot?.moneylinePick??snapshot?.moneylineLean):(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
