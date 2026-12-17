@@ -645,14 +645,14 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
  // qualification for formal betting value is displayed separately.
  const singleRecommendation = (() => {
   if (!savedPrediction || (!useSaved && !usePreliminary && !done)) return undefined
-  // Recover the single-pick summary for completed games from the last pre-tip
-  // audit entry when the finalization job failed. This fallback is intentionally
-  // isolated from the three market cards and their existing result lights.
-  const historySnapshot=(done?[...(savedPrediction.analysisChangeHistory??[])].reverse().find(entry=>entry.to && (entry.to.moneylineLean||entry.to.moneylinePick||entry.to.spreadLean||entry.to.spreadPick||entry.to.totalLean||entry.to.totalPick))?.to:undefined) as Record<string,unknown>|undefined
-  const snapshot=(useSaved?savedPrediction.finalSnapshot:usePreliminary?savedPrediction.openingSnapshot:historySnapshot) as Record<string,unknown>|undefined
-  const moneyline=((snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
-  const spread=((snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
-  const total=((snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
+  // A completed-game unique recommendation must come only from the immutable
+  // 21:00 official finalSnapshot. Never substitute current fields or edit history.
+  const snapshot=(done||useSaved?savedPrediction.finalSnapshot:usePreliminary?savedPrediction.openingSnapshot:undefined) as Record<string,unknown>|undefined
+  const hasFrozenSnapshot=!!snapshot&&Object.keys(snapshot).length>0
+  if ((done||useSaved) && (savedPrediction.stage!=='official'||!hasFrozenSnapshot)) return undefined
+  const moneyline=((done||useSaved)?(snapshot?.moneylinePick??snapshot?.moneylineLean):(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
+  const spread=((done||useSaved)?(snapshot?.spreadPick??snapshot?.spreadLean):(snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
+  const total=((done||useSaved)?(snapshot?.totalPick??snapshot?.totalLean):(snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
   const candidates = [
    ...(moneyline ? [{market:'不讓分', key:'moneyline' as const, label:moneyline.side, pick:moneyline}] : []),
    ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
@@ -684,7 +684,8 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
    }
    return {...selected,result,qualified}
   })()
-  const unverified=done&&!useSaved&&ledgerStatus==='ready'
+  const hasOfficialFreeze=!!savedPrediction?.finalSnapshot&&Object.keys(savedPrediction.finalSnapshot).length>0
+ const unverified=done&&(!useSaved||!hasOfficialFreeze)&&ledgerStatus==='ready'
  const time = new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit'}).format(new Date(game.date))
  // Retain detailed internal settlement calculations while the member card shows one pick.
  void [pickCorrect,pickProbability,usingManualSpread,usingManualTotal,spreadSettlement,totalSettlement,sourceTotalSettlement,spreadQualified,totalQualified,confidenceLabel,spreadLabel,totalLabel]
@@ -714,7 +715,7 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
   <div className="game-top"><span className={done?'game-state done':live?'game-state live':'game-state'}>{done?'FINAL':live?'LIVE · '+(game.detail||'比賽進行中'):game.detail || '即將開賽'}</span><span>{done?'完賽':time+' 台灣時間'}</span></div>
   <div className="teams"><TeamLine team={game.away}/><div className="versus">{hasScore?<div className={'final-score'+(live?' live-score':'')}><b>{game.away.score}</b><small>:</small><b>{game.home.score}</b></div>:'VS'}</div><TeamLine team={game.home}/></div>
   <div className={"game-prediction-summary single-pick-summary"+(done&&singleRecommendation?.result==="win"?" pick-correct":done&&singleRecommendation?.result==="loss"?" pick-wrong":done&&singleRecommendation?.result==="push"?" pick-push":"")}>
-   <div className="pick-team-cell"><small>本場唯一推薦</small><b className={done?settlementClass(singleRecommendation?.result):''}>{singleRecommendation ? singleRecommendation.label : done ? '本場無封存合格推薦' : savedPrediction?.stage==='official' ? '本場暫無合格推薦' : usePreliminary ? '初步預測已產生｜正式推薦待封存' : ledgerStatus==='loading' ? '預測資料讀取中' : ledgerStatus==='error' ? '預測資料讀取失敗' : '初步預測尚未同步｜正式推薦待封存'}</b><strong>{singleRecommendation?.pick.probability!==undefined?(singleRecommendation.pick.probability*100).toFixed(1)+'%':'—'}</strong><em>{singleRecommendation ? singleRecommendation.market+' · EV '+((singleRecommendation.pick.ev??0)*100).toFixed(1)+'% · '+(singleRecommendation.qualified?'符合正式推薦條件':'三市場最高信心方向／優勢未確認')+' · '+(done?settlementLabel(singleRecommendation.result):'待結算') : savedPrediction?.stage==='official' ? '三市場均未達正式推薦門檻，不以低品質方向湊數' : usePreliminary ? '目前顯示初步預測；正式推薦於賽前封存後確認' : ledgerStatus==='loading' ? '正在讀取本場預測紀錄' : ledgerStatus==='error' ? '預測資料暫時無法讀取，請稍後重試' : '本場尚無初步預測紀錄；完成模型分析與同步後才會顯示預測方向'}</em></div>
+   <div className="pick-team-cell"><small>本場唯一推薦</small><b className={done?settlementClass(singleRecommendation?.result):''}>{singleRecommendation ? singleRecommendation.label : done ? (unverified?'21:00 正式封存紀錄缺失，無法核對唯一推薦':'本場無封存合格推薦') : savedPrediction?.stage==='official' ? '本場暫無合格推薦' : usePreliminary ? '初步預測已產生｜正式推薦待封存' : ledgerStatus==='loading' ? '預測資料讀取中' : ledgerStatus==='error' ? '預測資料讀取失敗' : '初步預測尚未同步｜正式推薦待封存'}</b><strong>{singleRecommendation?.pick.probability!==undefined?(singleRecommendation.pick.probability*100).toFixed(1)+'%':'—'}</strong><em>{singleRecommendation ? singleRecommendation.market+' · EV '+((singleRecommendation.pick.ev??0)*100).toFixed(1)+'% · '+(singleRecommendation.qualified?'符合正式推薦條件':'三市場最高信心方向／優勢未確認')+' · '+(done?settlementLabel(singleRecommendation.result):'待結算') : savedPrediction?.stage==='official' ? '三市場均未達正式推薦門檻，不以低品質方向湊數' : usePreliminary ? '目前顯示初步預測；正式推薦於賽前封存後確認' : ledgerStatus==='loading' ? '正在讀取本場預測紀錄' : ledgerStatus==='error' ? '預測資料暫時無法讀取，請稍後重試' : '本場尚無初步預測紀錄；完成模型分析與同步後才會顯示預測方向'}</em></div>
    <div><small>模型預測比分</small><b>{projectedAway!==undefined&&projectedHome!==undefined?projectedAway.toFixed(0)+' : '+projectedHome.toFixed(0):'—'}</b><em>{useSaved?'正式封存':pendingFinalization?'等待賽前最終確認':'模型初估'}</em></div>
   </div>
  </button>
