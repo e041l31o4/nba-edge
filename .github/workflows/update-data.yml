@@ -256,7 +256,7 @@ jobs:
           SUPABASE_URL: https://hlbwnsndusuwbkqrvcig.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
-          DATASET_KEYS: odds,odds-history,team-form,injuries,rosters,team-metrics,prediction-ledger
+          DATASET_KEYS: ${{ steps.playsport_gate.outputs.verified == 'true' && 'odds,odds-history,team-form,injuries,rosters,team-metrics,prediction-ledger' || 'team-form,injuries,rosters,team-metrics,prediction-ledger' }}
         run: |
           if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
             echo "SUPABASE_SERVICE_ROLE_KEY is not configured; private dataset publishing is skipped."
