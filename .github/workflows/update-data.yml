@@ -134,16 +134,12 @@ jobs:
       - name: Refresh date-scoped PlaySport 運彩盤 markets for every NBA matchup
         id: playsport_refresh
         continue-on-error: true
-        env:
-          TARGET_TAIWAN_DATE: ${{ vars.NBA_EDGE_TARGET_TAIWAN_DATE }}
         run: python scripts/refresh-playsport-taiwan-odds.py
       - name: Verify fresh PlaySport markets for the complete Taiwan slate
         id: playsport_gate
         # A missing odds feed must not cancel the independent 21:00 freeze/settlement ledger.
         # The capture script records data-quality flags and refuses to present an incomplete freeze as a verified pick.
         continue-on-error: true
-        env:
-          TARGET_TAIWAN_DATE: ${{ vars.NBA_EDGE_TARGET_TAIWAN_DATE }}
         run: |
           python - <<'PY'
           import datetime as dt, json, os, urllib.request
@@ -218,7 +214,7 @@ jobs:
               output.write("verified=true\n")
           PY
       - name: Publish fresh odds and odds history to Supabase immediately
-        if: steps.playsport_refresh.outcome == 'success'
+        if: steps.playsport_refresh.outcome == 'success' && steps.playsport_gate.outputs.verified == 'true'
         env:
           SUPABASE_URL: https://hlbwnsndusuwbkqrvcig.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -247,8 +243,6 @@ jobs:
         run: npx --yes tsx scripts/record-football-predictions.mts
       - name: Diagnose every totals market against the independent model
         continue-on-error: true
-        env:
-          TARGET_TAIWAN_DATE: ${{ vars.NBA_EDGE_TARGET_TAIWAN_DATE }}
         run: npx --yes tsx scripts/diagnose-totals.mts
       - name: Audit settled official total forecasts for systematic bias
         continue-on-error: true
