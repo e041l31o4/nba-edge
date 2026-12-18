@@ -48,9 +48,15 @@ const [form, injuries, teamMetrics, backtest, previousPayload, oddsPayload] = aw
   readJson<TeamMetricsData>('public/data/team-metrics.json'),
   readJson<{modelVersion?:string;eloMarketErrorCalibration?:MarketErrorCalibration|null;marketErrorCalibration?:MarketErrorCalibration|null;currentSeason?:{calibrator?:ProbabilityCalibrator|null;marketErrorCalibration?:MarketErrorCalibration|null};seasonResults?:{calibrator?:ProbabilityCalibrator|null;candidateV2Calibrator?:ProbabilityCalibrator|null;eloCandidateCalibrator?:ProbabilityCalibrator|null}[]}>('public/data/backtest.json'),
   readJson<{records:Row[];footballRecords?:Record<string,unknown>[]}>('public/data/prediction-ledger.json'),
-  readJson<{games:Array<{home_team:string;away_team:string;commence_time:string;bookmakers?:{title:string;markets:{key:string;outcomes:{name:string;point?:number;price:number}[]}[]}[]}>}>('public/data/odds.json')
+  readJson<{updatedAt?:string;source?:string;games:Array<{home_team:string;away_team:string;commence_time:string;bookmakers?:{title:string;markets:{key:string;outcomes:{name:string;point?:number;price:number}[]}[]}[]}>}>('public/data/odds.json')
 ])
-const oddsRefreshSucceeded = process.env.NBA_EDGE_ODDS_REFRESH_SUCCESS === 'true'
+// A recent, explicitly user-supplied PlaySport snapshot is allowed when the public-page parser is unavailable.
+// Expire manual snapshots after 24 hours so a stale line can never silently drive new market picks.
+const manualPlaySportSnapshot = /user-provided playsport.*運彩盤 snapshot/i.test(String(oddsPayload?.source??''))
+  && Number.isFinite(Date.parse(String(oddsPayload?.updatedAt??'')))
+  && Date.parse(String(oddsPayload?.updatedAt??'')) >= Date.now()-24*60*60*1000
+  && Date.parse(String(oddsPayload?.updatedAt??'')) <= Date.now()+6*60*60*1000
+const oddsRefreshSucceeded = process.env.NBA_EDGE_ODDS_REFRESH_SUCCESS === 'true' || manualPlaySportSnapshot
 const analysisRefreshSucceeded = process.env.NBA_EDGE_ANALYSIS_REFRESH_SUCCESS !== 'false'
 const canGeneratePredictions = analysisRefreshSucceeded && !!form
 if (!oddsRefreshSucceeded) console.warn('PlaySport odds refresh unavailable: continue generating score and win forecasts from fresh team-form data; do not create or refresh market picks from retained odds.')
