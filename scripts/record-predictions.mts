@@ -1,3 +1,4 @@
+// Manual refresh requested 2026-12-18: rebuild the Taiwan 2026-12-19 NBA slate with current team form, official injuries, and three-market odds.
 // Trigger a fresh verified NBA EDGE pregame prediction, Taiwan-odds, and settlement refresh.
 import { readFile, writeFile } from 'node:fs/promises'
 import { analyzeMatch, coverProbability, totalProbability, decimalExpectedValue, TOTAL_PROJECTION_CALIBRATION, type TeamFormData, type InjuryData, type TeamMetricsData, type ProbabilityCalibrator, type MarketErrorCalibration } from '../src/model'
