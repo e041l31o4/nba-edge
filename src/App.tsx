@@ -187,10 +187,22 @@ function App() {
     if (!silent) setLoading(true)
     setError('')
     try {
-      // Load each source independently. A transient odds or scoreboard failure must
-      // not discard other successful data or blank the last known-good screen.
-      const results = await Promise.allSettled([
-        getScoreboard(date), getOdds(),
+      // Render the member-facing match board as soon as the two visible essentials arrive.
+      // Model inputs and prediction logic are untouched; supporting datasets hydrate afterward.
+      const primary = await Promise.allSettled([getScoreboard(date), getOdds()])
+      if (requestId !== loadRequest.current) return
+      const [g, o] = primary
+      const failures: string[] = []
+      if (g.status === 'fulfilled') setGames(g.value)
+      else failures.push('賽程')
+      if (o.status === 'fulfilled') setOdds(o.value)
+      else failures.push('盤口')
+      setUpdated(new Date().toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit' }))
+      if (failures.length) setError(failures.join('、')+'資料暫時讀取失敗，已保留上次成功資料；可稍後重試。')
+      // Do not hold the whole page behind slower history / model-reference reads.
+      if (requestId === loadRequest.current) setLoading(false)
+
+      const secondary = await Promise.allSettled([
         loadDataset<OddsSnapshot[]>('odds-history', 'odds-history.jsonl').catch(()=>[]),
         loadDataset<TeamFormData>('team-form', 'team-form.json').catch(()=>null),
         loadDataset<InjuryData>('injuries', 'injuries.json').catch(()=>null),
@@ -199,20 +211,13 @@ function App() {
         loadDataset<BacktestData>('backtest', 'backtest.json').catch(()=>null)
       ])
       if (requestId !== loadRequest.current) return
-      const [g, o, oh, tf, inj, roster, metrics, bt] = results
-      const failures: string[] = []
-      if (g.status === 'fulfilled') setGames(g.value)
-      else failures.push('賽程')
-      if (o.status === 'fulfilled') setOdds(o.value)
-      else failures.push('盤口')
+      const [oh, tf, inj, roster, metrics, bt] = secondary
       if (oh.status === 'fulfilled') setOddsHistory(Array.isArray(oh.value)?oh.value:[])
       if (tf.status === 'fulfilled') setTeamForm(tf.value)
       if (inj.status === 'fulfilled') setInjuryData(inj.value)
       if (roster.status === 'fulfilled') setRosterData(roster.value)
       if (metrics.status === 'fulfilled') setTeamMetrics(metrics.value)
       if (bt.status === 'fulfilled') setBacktest(bt.value)
-      setUpdated(new Date().toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit' }))
-      if (failures.length) setError(failures.join('、')+'資料暫時讀取失敗，已保留上次成功資料；可稍後重試。')
     } catch (e) {
       if (requestId === loadRequest.current) setError(e instanceof Error ? e.message : '讀取失敗')
     } finally {
@@ -360,8 +365,16 @@ function App() {
       try {
         const latest = await getScoreboard(date)
         if (!active) return
-        setGames(latest)
-        setUpdated(new Date().toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit' }))
+        let changed = false
+        setGames(previous => {
+          changed = previous.length !== latest.length || previous.some((game, index) => {
+            const nextGame = latest[index]
+            return !nextGame || game.id !== nextGame.id || game.status !== nextGame.status ||
+              game.home.score !== nextGame.home.score || game.away.score !== nextGame.away.score
+          })
+          return changed ? latest : previous
+        })
+        if (changed) setUpdated(new Date().toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit' }))
       } catch {
         // 即時來源短暫中斷時保留最後一次成功比分。
       }
