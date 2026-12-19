@@ -567,10 +567,6 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
  const cardSpread=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='spreads').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,point:o.point,price:o.price}))))
  const cardTotals=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='totals').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,point:o.point,price:o.price}))))
  const cardMoneyline=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='h2h').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,price:o.price}))))
- const moneylineGroups=new Map<string,typeof cardMoneyline>()
- cardMoneyline.filter(x=>Number.isFinite(x.price)&&x.price>1).forEach(x=>{const list=moneylineGroups.get(x.book)??[];list.push(x);moneylineGroups.set(x.book,list)})
- const moneylinePicks=report.available?[...moneylineGroups.values()].flatMap(pair=>{const home=pair.find(x=>matchesTeam(x.name,game.home));const away=pair.find(x=>matchesTeam(x.name,game.away));if(!home||!away)return [];return [home,away].map(x=>{const isHome=x===home;const probability=isHome?report.homeWin:report.awayWin;return {...x,teamSide:isHome?'home' as const:'away' as const,probability,ev:decimalExpectedValue(probability,x.price)}})}):[]
- const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.ev-a.ev||b.probability-a.probability)[0]
  const matchesTeam=(outcome:string,team:Game['home'])=>{
   // Taiwan Sports Lottery may label NBA teams in Traditional Chinese while ESPN
   // supplies English display names. Match both canonical abbreviations and local aliases.
@@ -594,6 +590,10 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
     .filter(value=>value.length>=2)
   return aliases.some(alias=>normalized===alias||normalized.includes(alias)||alias.includes(normalized))
  }
+const moneylineGroups=new Map<string,typeof cardMoneyline>()
+cardMoneyline.filter(x=>Number.isFinite(x.price)&&x.price>1).forEach(x=>{const list=moneylineGroups.get(x.book)??[];list.push(x);moneylineGroups.set(x.book,list)})
+const moneylinePicks=report.available?[...moneylineGroups.values()].flatMap(pair=>{const home=pair.find(x=>matchesTeam(x.name,game.home));const away=pair.find(x=>matchesTeam(x.name,game.away));if(!home||!away)return [];return [home,away].map(x=>{const isHome=x===home;const probability=isHome?report.homeWin:report.awayWin;return {...x,teamSide:isHome?'home' as const:'away' as const,probability,ev:decimalExpectedValue(probability,x.price)}})}):[]
+const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.ev-a.ev||b.probability-a.probability)[0]
  const spreadGroups=new Map<string,typeof cardSpread>()
  cardSpread.filter(x=>typeof x.point==='number'&&Number.isFinite(x.price)&&x.price>1).forEach(x=>{
   const key=String(x.book)+'|'+String(Math.abs(x.point!))
@@ -715,7 +715,7 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
  const openingMarkets=(savedPrediction?.openingSnapshot??{}) as Record<string,unknown>
  // Show the probability-first analysis direction for all three markets.
  // Formal EV-qualified picks are identified separately in each market card.
- const adminMoneyline=(useSaved?(frozenMarkets.moneylineLean??savedPrediction?.moneylineLean??openingMarkets.moneylineLean??frozenMarkets.moneylinePick??savedPrediction?.moneylinePick??openingMarkets.moneylinePick):bestMoneylineCandidate?{side:bestMoneylineCandidate.isHome?game.home.displayName:game.away.displayName,teamSide:bestMoneylineCandidate.teamSide,line:0,probability:bestMoneylineCandidate.probability,ev:bestMoneylineCandidate.ev,price:bestMoneylineCandidate.price}:savedPrediction?.moneylineLean) as NonNullable<PredictionRecord['moneylinePick']>|undefined
+ const adminMoneyline=(useSaved?(frozenMarkets.moneylineLean??savedPrediction?.moneylineLean??openingMarkets.moneylineLean??frozenMarkets.moneylinePick??savedPrediction?.moneylinePick??openingMarkets.moneylinePick):bestMoneylineCandidate?{side:bestMoneylineCandidate.teamSide==='home'?game.home.displayName:game.away.displayName,teamSide:bestMoneylineCandidate.teamSide,line:0,probability:bestMoneylineCandidate.probability,ev:bestMoneylineCandidate.ev,price:bestMoneylineCandidate.price}:savedPrediction?.moneylineLean) as NonNullable<PredictionRecord['moneylinePick']>|undefined
  const adminSpread=(useSaved?(frozenMarkets.spreadLean??savedPrediction?.spreadLean??openingMarkets.spreadLean??frozenMarkets.spreadPick??savedPrediction?.spreadPick??openingMarkets.spreadPick):bestSpreadCandidate?{side:bestSpreadCandidate.isHome?game.home.displayName:game.away.displayName,teamSide:bestSpreadCandidate.isHome?'home' as const:'away' as const,line:bestSpreadCandidate.point,probability:bestSpreadCandidate.probability,ev:bestSpreadCandidate.ev,price:bestSpreadCandidate.price}:savedPrediction?.spreadLean) as NonNullable<PredictionRecord['spreadPick']>|undefined
  const adminTotal=(useSaved?(frozenMarkets.totalLean??savedPrediction?.totalLean??openingMarkets.totalLean??frozenMarkets.totalPick??savedPrediction?.totalPick??openingMarkets.totalPick):bestTotalCandidate?{side:bestTotalCandidate.isOver?'over':'under',line:bestTotalCandidate.point,probability:bestTotalCandidate.probability,ev:bestTotalCandidate.ev,price:bestTotalCandidate.price}:savedPrediction?.totalLean) as NonNullable<PredictionRecord['totalPick']>|undefined
  const adminGrade=(market:'moneyline'|'spread'|'totals',pick:{side:string;teamSide?:'home'|'away';line:number;result?:string}|undefined)=>{
