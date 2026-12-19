@@ -12,6 +12,7 @@ let activePrivateReads = 0
 const privateReadWaiters: Array<() => void> = []
 const privateReadsInFlight = new Map<string, Promise<unknown>>()
 const privateDatasetCache = new Map<string, { value: unknown; expiresAt: number }>()
+let authGeneration = 0
 
 const cacheTtlMs = (key: string) => {
   if (key === 'prediction-ledger') return 20_000
@@ -22,6 +23,7 @@ const cacheTtlMs = (key: string) => {
 
 // Never carry private data across account changes or sign-out.
 supabase?.auth.onAuthStateChange(() => {
+  authGeneration += 1
   privateDatasetCache.clear()
   privateReadsInFlight.clear()
 })
@@ -54,10 +56,13 @@ export async function loadDataset<T>(key: string, publicFile: string): Promise<T
     const existing = privateReadsInFlight.get(key)
     if (existing) return existing as Promise<T | null>
 
+    const requestGeneration = authGeneration
     const request = withPrivateReadSlot(async () => {
       const { data, error } = await client.rpc('get_member_dataset', { p_dataset_key: key })
       if (error) throw new Error(error.message || '會員資料讀取失敗')
-      privateDatasetCache.set(key, { value: data, expiresAt: Date.now() + cacheTtlMs(key) })
+      if (requestGeneration === authGeneration) {
+        privateDatasetCache.set(key, { value: data, expiresAt: Date.now() + cacheTtlMs(key) })
+      }
       return data as T
     })
     privateReadsInFlight.set(key, request)
