@@ -4,12 +4,27 @@ const env = (import.meta as ImportMeta & { env?: Record<string, string | undefin
 const privateMode = env.VITE_MEMBERSHIP_ENABLED === 'true'
 const baseUrl = env.BASE_URL ?? '/'
 
-// Keep member RPC bursts bounded and share an in-flight read for the same dataset.
-// This reduces connection-pool pressure without changing dataset contents or release rules.
-const MAX_PRIVATE_READS = 3
+// Member pages request several independent datasets during startup. Allow a wider,
+// bounded read burst and reuse recent results so the five-minute refresh does not
+// download the same large JSON payloads repeatedly.
+const MAX_PRIVATE_READS = 8
 let activePrivateReads = 0
 const privateReadWaiters: Array<() => void> = []
 const privateReadsInFlight = new Map<string, Promise<unknown>>()
+const privateDatasetCache = new Map<string, { value: unknown; expiresAt: number }>()
+
+const cacheTtlMs = (key: string) => {
+  if (key === 'prediction-ledger') return 20_000
+  if (key === 'odds') return 30_000
+  if (key === 'odds-history') return 5 * 60_000
+  return 2 * 60_000
+}
+
+// Never carry private data across account changes or sign-out.
+supabase?.auth.onAuthStateChange(() => {
+  privateDatasetCache.clear()
+  privateReadsInFlight.clear()
+})
 
 async function withPrivateReadSlot<T>(request: () => Promise<T>): Promise<T> {
   if (activePrivateReads >= MAX_PRIVATE_READS) {
@@ -32,12 +47,17 @@ export async function loadDataset<T>(key: string, publicFile: string): Promise<T
     const client = supabase
     if (!client) throw new Error('會員資料庫尚未設定')
 
+    const cached = privateDatasetCache.get(key)
+    if (cached && cached.expiresAt > Date.now()) return cached.value as T | null
+    if (cached) privateDatasetCache.delete(key)
+
     const existing = privateReadsInFlight.get(key)
     if (existing) return existing as Promise<T | null>
 
     const request = withPrivateReadSlot(async () => {
       const { data, error } = await client.rpc('get_member_dataset', { p_dataset_key: key })
       if (error) throw new Error(error.message || '會員資料讀取失敗')
+      privateDatasetCache.set(key, { value: data, expiresAt: Date.now() + cacheTtlMs(key) })
       return data as T
     })
     privateReadsInFlight.set(key, request)
