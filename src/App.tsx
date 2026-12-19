@@ -593,7 +593,7 @@ function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, ma
 const moneylineGroups=new Map<string,typeof cardMoneyline>()
 cardMoneyline.filter(x=>Number.isFinite(x.price)&&x.price>1).forEach(x=>{const list=moneylineGroups.get(x.book)??[];list.push(x);moneylineGroups.set(x.book,list)})
 const moneylinePicks=report.available?[...moneylineGroups.values()].flatMap(pair=>{const home=pair.find(x=>matchesTeam(x.name,game.home));const away=pair.find(x=>matchesTeam(x.name,game.away));if(!home||!away)return [];return [home,away].map(x=>{const isHome=x===home;const probability=isHome?report.homeWin:report.awayWin;return {...x,teamSide:isHome?'home' as const:'away' as const,probability,ev:decimalExpectedValue(probability,x.price)}})}):[]
-const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.ev-a.ev||b.probability-a.probability)[0]
+const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.probability-a.probability||b.ev-a.ev)[0]
  const spreadGroups=new Map<string,typeof cardSpread>()
  cardSpread.filter(x=>typeof x.point==='number'&&Number.isFinite(x.price)&&x.price>1).forEach(x=>{
   const key=String(x.book)+'|'+String(Math.abs(x.point!))
