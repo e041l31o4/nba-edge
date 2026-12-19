@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, CalendarDays, ChevronLeft, ChevronRight, CircleAlert, RefreshCw, ShieldCheck, Target, TrendingUp, Trophy } from 'lucide-react'
 import { dateLabel, getOdds, getScoreboard, taiwanDate, type Game, type OddsRecord, type OddsSnapshot } from './lib'
 import { loadDataset } from './lib/memberData'
@@ -322,7 +322,7 @@ function App() {
     return () => { alive = false; authListener.subscription.unsubscribe() }
   }, [date])
   useEffect(() => { setAccessReady(false) }, [date])
-  useEffect(() => { const timer = window.setInterval(() => setTaiwanClock(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })), 15_000); return () => window.clearInterval(timer) }, [])
+  useEffect(() => { const timer = window.setInterval(() => setTaiwanClock(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })), 60_000); return () => window.clearInterval(timer) }, [])
   // Guests can only request the two games explicitly published by the admin for this Taiwan date.
   const publicGameKey = games.map(game => game.id).join('|')
   useEffect(() => {
@@ -505,7 +505,7 @@ function DailySettlementReport({games,records,date}:{games:Game[];records:Predic
     <p className="daily-report-footnote">綠／紅／走依賽前最終封存的三市場推薦方向判定；每場均保留不讓分、讓分與大小分方向，低期望值、低信心或傷兵未明會標示風險，不會因此隱藏推薦。無可用盤口才列為無方向，未完成正式結算不納入命中率。</p>
   </section>
 }
-function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, marketErrorCalibration, savedPrediction, ledgerStatus, showFullMarketsGrid, canSeeFullMarkets, onClick}:{game:Game;odds:OddsRecord|null;teamForm:TeamFormData|null;injuryData:InjuryData|null;teamMetrics:TeamMetricsData|null;calibrator:ProbabilityCalibrator|null;marketErrorCalibration:MarketErrorCalibration|null;savedPrediction?:PredictionRecord;ledgerStatus:'loading'|'ready'|'error';isAdmin:boolean;showFullMarketsGrid:boolean;canSeeFullMarkets:boolean;onClick:()=>void}) {
+const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, marketErrorCalibration, savedPrediction, ledgerStatus, showFullMarketsGrid, canSeeFullMarkets, onClick}:{game:Game;odds:OddsRecord|null;teamForm:TeamFormData|null;injuryData:InjuryData|null;teamMetrics:TeamMetricsData|null;calibrator:ProbabilityCalibrator|null;marketErrorCalibration:MarketErrorCalibration|null;savedPrediction?:PredictionRecord;ledgerStatus:'loading'|'ready'|'error';isAdmin:boolean;showFullMarketsGrid:boolean;canSeeFullMarkets:boolean;onClick:()=>void}) {
  const done=game.status.toLowerCase().includes('final')
  const hasScore=game.home.score!==undefined&&game.away.score!==undefined&&game.home.score!==''&&game.away.score!==''
  const live=!done&&hasScore
@@ -783,6 +783,14 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   </div>)}</div>
  </section>}
  </>
-}
+}, (prev, next) =>
+ prev.game === next.game && prev.odds === next.odds &&
+ prev.teamForm === next.teamForm && prev.injuryData === next.injuryData &&
+ prev.teamMetrics === next.teamMetrics && prev.calibrator === next.calibrator &&
+ prev.marketErrorCalibration === next.marketErrorCalibration &&
+ prev.savedPrediction === next.savedPrediction && prev.ledgerStatus === next.ledgerStatus &&
+ prev.showFullMarketsGrid === next.showFullMarketsGrid &&
+ prev.canSeeFullMarkets === next.canSeeFullMarkets && prev.isAdmin === next.isAdmin
+)
 function TeamLine({team}:{team:Game['home']}) { return <div className="team-line">{team.logo?<img src={team.logo} alt="" />:<span className="team-placeholder">{team.abbreviation}</span>}<div><b>{team.abbreviation}</b><small>{team.displayName}</small></div></div> }
 export default App
