@@ -4,7 +4,7 @@ import { dateLabel, getOdds, getScoreboard, taiwanDate, type Game, type OddsReco
 import { loadDataset } from './lib/memberData'
 import MatchAnalysis from './MatchAnalysis'
 import FootballCenter from './FootballCenter'
-import { analyzeMatch, coverProbability, totalProbability, decimalExpectedValue, type TeamFormData, type InjuryData, type RosterData, type TeamMetricsData, type ProbabilityCalibrator, type MarketErrorCalibration } from './model'
+import { analyzeMatch, coverProbability, totalProbability, decimalExpectedValue, TOTAL_PROJECTION_CALIBRATION, type TeamFormData, type InjuryData, type RosterData, type TeamMetricsData, type ProbabilityCalibrator, type MarketErrorCalibration } from './model'
 import { getPredictionRecords, summarizePredictions, summarizeMarketRecords, summarizeTotalDirections, summarizeAllMarketDirections, summarizeSelectedRecommendations, type PredictionRecord } from './predictionLedger'
 import { buildDailySettlementReport } from './dailySettlement'
 import { supabase } from './lib/supabase'
@@ -634,14 +634,14 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
     if(!over||!under)return []
     return [over,under].map(x=>{
      const isOver=x===over
-     const probability=totalProbability(report.projectedTotal,x.point!,isOver,marketErrorCalibration?.totalsValidated?marketErrorCalibration.totalStdDev:report.totalStdDev,marketErrorCalibration?.totalsValidated?marketErrorCalibration.totalMean:0)
+     const probability=totalProbability(report.projectedTotal,x.point!,isOver,TOTAL_PROJECTION_CALIBRATION.residualStdDev,TOTAL_PROJECTION_CALIBRATION.residualMean)
      return {...x,isOver,probability,ev:decimalExpectedValue(probability,x.price)}
     })
    })
   : []
- // EV ranks both directions; negative EV remains visible as a reference, not a value bet.
- const bestSpreadCandidate=spreadPicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.ev-a.ev||b.probability-a.probability)[0]
- const bestTotalCandidate=totalPicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.ev-a.ev||b.probability-a.probability)[0]
+ // Match the official ledger: choose the highest-probability side first; EV remains a separate qualification gate.
+ const bestSpreadCandidate=spreadPicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.probability-a.probability||b.ev-a.ev)[0]
+ const bestTotalCandidate=totalPicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.probability-a.probability||b.ev-a.ev)[0]
  // Do not turn the better of two weak sides into a formal recommendation.
  const qualifies=(pick:{probability:number;ev:number}|undefined,marketType:'spread'|'total')=>!!pick&&pick.ev>=0.025&&pick.probability>=0.54&&report?.confidence!=='低'&&report?.injuryRisk!=='偏高'&&(marketType==='spread'?marketErrorCalibration?.spreadRecommendationReady===true:marketErrorCalibration?.totalsRecommendationReady===true)
  // Always show the model's strongest paired-line direction; qualification is a separate label.
