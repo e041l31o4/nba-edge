@@ -260,16 +260,9 @@ function App() {
           nextAdmin = profile?.role === 'admin'
           nextMember = Boolean(active) || nextAdmin
         }
+        // NBA member access must not wait for the separate football entitlement RPC.
+        // Resolve the NBA board first; hydrate football access independently afterward.
         let footballOpen = false
-        if (session && nextMember) {
-          try {
-            const { data: footballAccess, error: footballAccessError } = await supabase.rpc('get_football_member_access')
-            if (footballAccessError) throw footballAccessError
-            footballOpen = footballAccess === true
-          } catch (footballAccessError) {
-            console.warn('Football member access is closed until the access-control SQL is installed:', footballAccessError)
-          }
-        }
         // Public-game permissions are only needed for guests. A failure in this
         // separate lookup must never revoke an already verified paid-member session.
         let nextPublicGameIds = publicGameIds
@@ -291,6 +284,15 @@ function App() {
           setIsAdmin(nextAdmin); setMembershipActive(nextMember); setFootballMembersEnabled(footballOpen)
           setPublicGameIds(nextPublicGameIds)
           setAccessReady(true)
+          if (session && nextMember) {
+            void supabase.rpc('get_football_member_access').then(({data, error}) => {
+              if (error) throw error
+              if (alive) setFootballMembersEnabled(data === true)
+            }).catch(footballAccessError => {
+              console.warn('Football member access is closed until the access-control SQL is installed:', footballAccessError)
+              if (alive) setFootballMembersEnabled(false)
+            })
+          }
         }
       } catch (e) {
         console.warn('NBA EDGE access refresh failed:', e)
