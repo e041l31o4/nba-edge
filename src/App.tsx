@@ -286,10 +286,14 @@ function App() {
           setAccessReady(true)
           if (session && nextMember) {
             void supabase.rpc('get_football_member_access').then(({data, error}) => {
-              if (error) throw error
+              if (error) {
+                console.warn('Football member access is closed until the access-control SQL is installed:', error)
+                if (alive) setFootballMembersEnabled(false)
+                return
+              }
               if (alive) setFootballMembersEnabled(data === true)
-            }).catch(footballAccessError => {
-              console.warn('Football member access is closed until the access-control SQL is installed:', footballAccessError)
+            }, footballAccessError => {
+              console.warn('Football member access lookup failed:', footballAccessError)
               if (alive) setFootballMembersEnabled(false)
             })
           }
