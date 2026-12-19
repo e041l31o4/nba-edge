@@ -641,3 +641,11 @@ footer{margin-top:60px;padding:30px 0;border-top:1px solid #dfe5e2}
 
 .game-prediction-summary.pick-push>div:first-child{background:#f3f4f6;border-color:#e1e4e8}
 .game-prediction-summary.pick-push>div:first-child em{color:#697386}
+
+
+/* Mobile scrolling: avoid hover transforms and continuous paint animations on touch devices. */
+@media (hover: none) and (max-width: 760px) {
+  .game-card, .analysis-row, .tabs button { transition: none !important; }
+  .game-card:hover { transform: none !important; box-shadow: 0 7px 24px rgba(23,37,51,.055); }
+  .game-state.live:before { animation: none !important; box-shadow: none; }
+}
