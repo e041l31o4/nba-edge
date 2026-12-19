@@ -406,14 +406,16 @@ function App() {
     return () => { active = false; window.clearInterval(timer) }
   }, [date, membershipActive])
   const displayPredictionRecords = useMemo(()=>applyRequestedMarketRepairs(games,predictionRecords),[games,predictionRecords])
-  const predictionStats = summarizePredictions(displayPredictionRecords)
-  const spreadLedgerStats = summarizeMarketRecords(displayPredictionRecords,'spreadPick')
-  const totalLedgerStats = summarizeTotalDirections(displayPredictionRecords) // Includes the verified Nov 22 totals correction in the cumulative totals card.
-  const totalRecommendationStats = summarizeMarketRecords(displayPredictionRecords,'totalPick')
-  const allMarketDirectionStats = summarizeAllMarketDirections(displayPredictionRecords)
-  const selectedRecommendationStats = summarizeSelectedRecommendations(displayPredictionRecords)
+  // Historical/member summaries are independent of the live clock and scoreboard ticks.
+  // Keep their calculations stable until the underlying archived records or game results change.
+  const predictionStats = useMemo(() => summarizePredictions(displayPredictionRecords), [displayPredictionRecords])
+  const spreadLedgerStats = useMemo(() => summarizeMarketRecords(displayPredictionRecords,'spreadPick'), [displayPredictionRecords])
+  const totalLedgerStats = useMemo(() => summarizeTotalDirections(displayPredictionRecords), [displayPredictionRecords]) // Includes the verified Nov 22 totals correction in the cumulative totals card.
+  const totalRecommendationStats = useMemo(() => summarizeMarketRecords(displayPredictionRecords,'totalPick'), [displayPredictionRecords])
+  const allMarketDirectionStats = useMemo(() => summarizeAllMarketDirections(displayPredictionRecords), [displayPredictionRecords])
+  const selectedRecommendationStats = useMemo(() => summarizeSelectedRecommendations(displayPredictionRecords), [displayPredictionRecords])
   const upcoming = useMemo(() => games.filter(g => !g.status.toLowerCase().includes('final')), [games])
-  const completed = games.filter(g => g.status.toLowerCase().includes('final'))
+  const completed = useMemo(() => games.filter(g => g.status.toLowerCase().includes('final')), [games])
   const moveDate = (delta: number) => { if (delta > 0 && membershipActive && !isAdmin && date >= addTaiwanDays(taiwanDate(), 1)) return; const d = new Date(date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)+'T12:00:00+08:00'); d.setDate(d.getDate()+delta); setDate(taiwanDate(d)) }
   const active = games.find(g => g.id === selected)
   const canSeeAll = membershipActive || isAdmin
@@ -509,7 +511,8 @@ const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamM
  const done=game.status.toLowerCase().includes('final')
  const hasScore=game.home.score!==undefined&&game.away.score!==undefined&&game.home.score!==''&&game.away.score!==''
  const live=!done&&hasScore
- const report=analyzeMatch(game,teamForm,injuryData,calibrator,teamMetrics)
+ // The V2.5 model calculation is unchanged; reuse its result while all input references stay stable.
+ const report=useMemo(()=>analyzeMatch(game,teamForm,injuryData,calibrator,teamMetrics),[game,teamForm,injuryData,calibrator,teamMetrics])
  const repairDay=['20261119','20261120','20261121','20261122'].includes(taiwanDate(new Date(game.date)))
  const repairAbbr=(team:Game['home'])=>team.abbreviation.toUpperCase()
  const repairTeams=[repairAbbr(game.home),repairAbbr(game.away)]
