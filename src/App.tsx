@@ -671,9 +671,9 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   }:undefined) as Record<string,unknown>|undefined
   const hasFrozenSnapshot=!!snapshot&&Object.keys(snapshot).length>0
   if ((done||useSaved) && (savedPrediction.stage!=='official'||!hasFrozenSnapshot||snapshot?.marketDataVerified===false||snapshot?.analysisDataVerified===false)) return undefined
-  const moneyline=((done||useSaved)?(snapshot?.moneylinePick??snapshot?.moneylineLean):(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
-  const spread=((done||useSaved)?(snapshot?.spreadPick??snapshot?.spreadLean):(snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
-  const total=((done||useSaved)?(snapshot?.totalPick??snapshot?.totalLean):(snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
+  const moneyline=((done||useSaved)?snapshot?.moneylinePick:(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
+  const spread=((done||useSaved)?snapshot?.spreadPick:(snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
+  const total=((done||useSaved)?snapshot?.totalPick:(snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
   const candidates = [
    ...(moneyline ? [{market:'不讓分', key:'moneyline' as const, label:moneyline.side, pick:moneyline}] : []),
    ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
