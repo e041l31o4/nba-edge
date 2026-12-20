@@ -83,4 +83,34 @@ export async function loadDataset<T>(key: string, publicFile: string): Promise<T
   return response.json() as Promise<T>
 }
 
+export async function loadPredictionLedger<T>(gameDate: string): Promise<T | null> {
+  if (!privateMode) return loadDataset<T>('prediction-ledger', 'prediction-ledger.json')
+  const client = supabase
+  if (!client) throw new Error('會員資料庫尚未設定')
+
+  const cacheKey = `prediction-ledger:${gameDate}`
+  const cached = privateDatasetCache.get(cacheKey)
+  if (cached && cached.expiresAt > Date.now()) return cached.value as T | null
+  if (cached) privateDatasetCache.delete(cacheKey)
+
+  const existing = privateReadsInFlight.get(cacheKey)
+  if (existing) return existing as Promise<T | null>
+
+  const requestGeneration = authGeneration
+  const request = withPrivateReadSlot(async () => {
+    const { data, error } = await client.rpc('get_member_prediction_ledger', { p_game_date: gameDate })
+    if (error) throw new Error(error.message || '會員預測紀錄讀取失敗')
+    if (requestGeneration === authGeneration) {
+      privateDatasetCache.set(cacheKey, { value: data, expiresAt: Date.now() + cacheTtlMs('prediction-ledger') })
+    }
+    return data as T
+  })
+  privateReadsInFlight.set(cacheKey, request)
+  try {
+    return await request
+  } finally {
+    if (privateReadsInFlight.get(cacheKey) === request) privateReadsInFlight.delete(cacheKey)
+  }
+}
+
 // 2026-11-24: redeploy the member-facing app after restoring the private prediction ledger.
