@@ -39,6 +39,7 @@ export type PredictionRecord = {
   actualHome?: number
   actualAway?: number
   settledAt?: string
+  settlement?: { settledAt: string; actualAway: number; actualHome: number; markets: Record<string,{side:string;line:number;result:'win'|'loss'|'push'}>; uniqueRecommendation?: { market:'moneyline'|'spread'|'totals'; pick: { side:string; teamSide?:'home'|'away'; line:number; price?:number; probability?:number; ev?:number; result?:'win'|'loss'|'push' } ; source?:string } }
   adminOverride?: {active:boolean;updatedAt:string;source:'admin'}
   adminRationale?: {generatedAt:string;method:string;winner:{pick:string;summary:string;factors:string[];risks:string[]};spread:{summary:string;factors:string[]};total:{summary:string;factors:string[]};modelReference:Record<string,unknown>}
 }
