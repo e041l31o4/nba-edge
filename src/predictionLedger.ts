@@ -80,9 +80,9 @@ export function getFrozenUniqueRecommendation(record: PredictionRecord, allowHis
   // Legacy official rows before the explicit uniqueRecommendation field was added
   // stored the frozen market directions either in finalSnapshot or on the official row.
   const candidates: FrozenUniqueRecommendation[] = [
-    { market: 'moneyline', pick: (snapshot.moneylinePick ?? record.moneylinePick ?? snapshot.moneylineLean ?? record.moneylineLean) as FrozenUniqueRecommendation['pick'] },
-    { market: 'spread', pick: (snapshot.spreadPick ?? record.spreadPick ?? snapshot.spreadLean ?? record.spreadLean ?? record.openingSnapshot?.spreadPick) as FrozenUniqueRecommendation['pick'] },
-    { market: 'totals', pick: (snapshot.totalPick ?? record.totalPick ?? snapshot.totalLean ?? record.totalLean) as FrozenUniqueRecommendation['pick'] }
+    { market: 'moneyline', pick: (record.moneylinePick ?? snapshot.moneylinePick ?? record.moneylineLean ?? snapshot.moneylineLean) as FrozenUniqueRecommendation['pick'] },
+    { market: 'spread', pick: (record.spreadPick ?? snapshot.spreadPick ?? record.openingSnapshot?.spreadPick ?? record.spreadLean ?? snapshot.spreadLean) as FrozenUniqueRecommendation['pick'] },
+    { market: 'totals', pick: (record.totalPick ?? snapshot.totalPick ?? record.totalLean ?? snapshot.totalLean) as FrozenUniqueRecommendation['pick'] }
   ].filter(item => !!item.pick && typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
   candidates.sort((a,b) => (b.pick.probability ?? -Infinity) - (a.pick.probability ?? -Infinity) ||
     (b.pick.ev ?? -Infinity) - (a.pick.ev ?? -Infinity))
