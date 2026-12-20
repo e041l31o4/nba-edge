@@ -44,6 +44,14 @@ const isFinalReviewReached=(gameDate:string)=>{
   const cutoff=getFinalReviewCutoffAt(gameDate)
   return !!cutoff && now.getTime()>=Date.parse(cutoff.at)
 }
+// Official 21:00 freeze is time-bound, not a catch-up task.
+// A scheduled run delayed by more than two minutes must fail closed and leave the row preliminary.
+const isWithinFinalFreezeWindow=(gameDate:string)=>{
+  const cutoff=getFinalReviewCutoffAt(gameDate)
+  if(!cutoff) return false
+  const cutoffMs=Date.parse(cutoff.at)
+  return now.getTime()>=cutoffMs && now.getTime()<=cutoffMs+2*60*1000
+}
 const [year, month, day] = tw.split('-').map(Number)
 const dateKeys = Array.from({length:9},(_,i)=>new Date(Date.UTC(year,month-1,day+i-1)).toISOString().slice(0,10).replace(/-/g,''))
 const [form, injuries, teamMetrics, backtest, previousPayload, oddsPayload] = await Promise.all([
@@ -579,7 +587,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   }
   // Missing odds must not block independent score and win forecasts.
   // Market picks are refreshed only when this run explicitly confirms fresh odds.
-  if(existing && existing.stage==='draft' && isFinalReviewReached(event.date) && !canGeneratePredictions){
+  if(existing && existing.stage==='draft' && isWithinFinalFreezeWindow(event.date) && !canGeneratePredictions){
     const cutoff=getFinalReviewCutoffAt(event.date)
     existing.finalSnapshot={
       homeWin:existing.homeWin,awayWin:existing.awayWin,
@@ -605,7 +613,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   // The rolling-analysis branch below writes the updated values, then freezes the snapshot.
   if (existing && (existing.stage==='draft' || forcedOfficialReview)) {
     if (existing.recoverySource && !forcedOfficialReview) {
-      if(isFinalReviewReached(event.date)){
+      if(isWithinFinalFreezeWindow(event.date)){
         createOfficialFreezeSnapshot(existing,oddsRefreshSucceeded,analysisRefreshSucceeded)
         existing.stage='official';existing.analysisStatus='final'
         existing.finalAt=now.toISOString();existing.lockedAt=now.toISOString();existing.finalizedAt=now.toISOString()
@@ -666,7 +674,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
         console.log('NBA_EDGE_FORCED_OFFICIAL_REVIEW:',JSON.stringify({date:forceReviewDate,gameId:id,home:existing.home,away:existing.away,requestTag:forceReviewTag,previousSnapshotPreserved:true}))
       }
     }
-    if(isFinalReviewReached(event.date)){
+    if(isWithinFinalFreezeWindow(event.date)){
       existing.stage='official'
       existing.lockedAt=existing.lockedAt??now.toISOString()
       existing.finalizedAt=existing.lockedAt
@@ -689,7 +697,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   const game={date:event.date,home:{id:String(h.team?.id??''),abbreviation:String(h.team?.abbreviation??'—')},away:{id:String(a.team?.id??''),abbreviation:String(a.team?.abbreviation??'—')}}
   const prediction=enforceOfficialInjuryGate(analyzeMatch(game,form,injuries,calibrator,teamMetrics),game.home.abbreviation,game.away.abbreviation)
   if (!prediction.available) continue
-  const stage:Row['stage']=isFinalReviewReached(event.date)?'official':'draft'
+  const stage:Row['stage']=isWithinFinalFreezeWindow(event.date)?'official':'draft'
   const markets=makeMarketPicks(event,prediction)
   const hasOpeningMarket=(oddsPayload?.games??[]).some(g=>g.home_team.toLowerCase()===String(h.team?.name??h.team?.displayName??'').toLowerCase()&&g.away_team.toLowerCase()===String(a.team?.name??a.team?.displayName??'').toLowerCase()&&(g.bookmakers??[]).some(b=>(b.markets??[]).some(m=>(m.outcomes??[]).length>0)))
    const row:Row={gameId:id,date:event.date,home:game.home.abbreviation,away:game.away.abbreviation,analysisStatus:stage==='official'?'final':'preliminary',preliminaryAt:now.toISOString(),openingSnapshot:{homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,moneylineLean:markets.moneylineLean??null,moneylinePick:markets.moneylinePick??null,spreadLean:markets.spreadLean??null,totalLean:markets.totalLean??null,spreadPick:markets.spreadPick??null,totalPick:markets.totalPick??null,capturedAt:now.toISOString()},...(stage==='official'?{finalAt:now.toISOString(),finalSnapshot:{homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,moneylineLean:markets.moneylineLean??null,moneylinePick:markets.moneylinePick??null,spreadLean:markets.spreadLean??null,totalLean:markets.totalLean??null,spreadPick:markets.spreadPick??null,totalPick:markets.totalPick??null,confirmedAt:now.toISOString(),freezeTaiwanDate:getFinalReviewCutoffAt(event.date)?.date??null,freezeCutoffAt:getFinalReviewCutoffAt(event.date)?.at??null,freezePolicy:'taiwan-21:00-pre-game-day',marketDataVerified:oddsRefreshSucceeded,analysisDataVerified:analysisRefreshSucceeded}}:{}),homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,...markets,paceAdjustment:prediction.paceAdjustment,totalTrend:prediction.totalTrend,totalStdDev:prediction.totalStdDev,homeInjuryImpact:prediction.homeInjuryImpact,awayInjuryImpact:prediction.awayInjuryImpact,injuryRisk:prediction.injuryRisk,confidence:prediction.confidence,marketRecommendationReadiness:markets.recommendationReadiness??{moneyline:false,spread:false,total:false},moneylineLean:markets.moneylineLean,moneylinePick:markets.moneylinePick,spreadLean:markets.spreadLean,totalLean:markets.totalLean,modelVersion:ACTIVE_MODEL_TAG,stage,capturedAt:now.toISOString(),...(stage==='official'?{lockedAt:now.toISOString(),finalizedAt:now.toISOString()}:{})}
