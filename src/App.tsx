@@ -406,7 +406,7 @@ function App() {
     }
     setLedgerStatus('loading')
     const refreshLedger = () => {
-      void getPredictionRecords().then(records => {
+      void getPredictionRecords(date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)).then(records => {
         if (!active) return
         setPredictionRecords(records)
         setLedgerStatus('ready')
