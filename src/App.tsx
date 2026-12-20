@@ -5,7 +5,7 @@ import { loadDataset } from './lib/memberData'
 import MatchAnalysis from './MatchAnalysis'
 import FootballCenter from './FootballCenter'
 import { analyzeMatch, coverProbability, totalProbability, decimalExpectedValue, TOTAL_PROJECTION_CALIBRATION, type TeamFormData, type InjuryData, type RosterData, type TeamMetricsData, type ProbabilityCalibrator, type MarketErrorCalibration } from './model'
-import { getPredictionRecords, summarizePredictions, summarizeMarketRecords, summarizeTotalDirections, summarizeAllMarketDirections, summarizeSelectedRecommendations, type PredictionRecord } from './predictionLedger'
+import { getPredictionRecords, getFrozenUniqueRecommendation, summarizePredictions, summarizeMarketRecords, summarizeTotalDirections, summarizeAllMarketDirections, summarizeSelectedRecommendations, type PredictionRecord } from './predictionLedger'
 import { buildDailySettlementReport } from './dailySettlement'
 import { supabase } from './lib/supabase'
 
@@ -23,137 +23,6 @@ type PublicGameAnalysisData = {
 
 type Tab = 'games' | 'analysis' | 'performance' | 'football'
 type BacktestData = { updatedAt: string; currentSeason?: { season: string; completedGames: number; predictionSample: number; metrics: { sampleSize: number; winnerAccuracy: number; brierScore: number; marginMAE: number; totalMAE: number }; baselineMetrics?: { sampleSize: number; winnerAccuracy: number; brierScore: number; marginMAE: number; totalMAE: number }; calibrator?: { a: number; b: number; trainingSamples: number } | null; marketErrorCalibration?: MarketErrorCalibration | null }; season?: string; seasons?: string[]; method?: string; sampleSize: number; metrics: { winnerAccuracy: number; brierScore: number; marginMAE: number; totalMAE: number }; seasonResults?: { season: string; completedGames: number; metrics: { sampleSize: number; winnerAccuracy: number; brierScore: number; marginMAE: number; totalMAE: number }; calibrationTrainingSamples?: number; calibrator?: { a: number; b: number; trainingSamples: number } | null; calibratedMetrics?: { sampleSize: number; winnerAccuracy: number; brierScore: number; logLoss: number } | null }[]; calibration?: { range: string; sampleSize: number; predictedHomeWin: number; actualHomeWin: number }[]; calibrationEvaluation?: { method: string; trainingPolicy: string; sampleSize: number; rawMetrics: { sampleSize: number; winnerAccuracy: number; brierScore: number; logLoss: number } | null; calibratedMetrics: { sampleSize: number; winnerAccuracy: number; brierScore: number; logLoss: number } | null; improvedBrier: boolean | null }; limitations: string[]; marketBacktest?: Record<'h2h'|'spreads'|'totals',{sampleSize:number;decided:number;wins:number;losses:number;pushes:number;hitRate:number|null;roi:number|null;netUnits:number;averageEV:number|null;method:string}> }
-function applyRequestedMarketRepairs(games:Game[],records:PredictionRecord[]):PredictionRecord[] {
- return records.map(record=>{
-  const game=games.find(item=>item.id===record.gameId)
-  if(!game)return record
-  const isSpreadPick=(value:unknown):value is NonNullable<PredictionRecord['spreadPick']>=>{
-   if(!value||typeof value!=='object')return false
-   const pick=value as Record<string,unknown>
-   return typeof pick.side==='string'&&typeof pick.line==='number'&&Number.isFinite(pick.line)
-  }
-  // Recover a missing current spread from the immutable admin edit audit trail first.
-  // admin_save_prediction stores before/after spreadPick values in analysisChangeHistory.
-  const finalSpreadExplicitlyCleared=!!record.finalSnapshot && Object.prototype.hasOwnProperty.call(record.finalSnapshot,'spreadPick') && record.finalSnapshot.spreadPick==null
-  const history=[...(record.analysisChangeHistory??[])].reverse()
-  const historyPick=finalSpreadExplicitlyCleared?undefined:history.flatMap(entry=>[entry.to?.spreadPick,entry.from?.spreadPick]).find(isSpreadPick)
-  const snapshotPick=finalSpreadExplicitlyCleared?undefined:[record.finalSnapshot?.spreadPick,record.openingSnapshot?.spreadPick].find(isSpreadPick)
-  const recoveredSpread=finalSpreadExplicitlyCleared?undefined:record.spreadPick??snapshotPick??historyPick??record.spreadLean
-  let restored:PredictionRecord={...record,
-   ...(recoveredSpread?{spreadPick:{...recoveredSpread}}:{}),
-   ...(!record.spreadLean&&recoveredSpread?{spreadLean:{...recoveredSpread}}:{})
-  }
-  // Resolve team identity from the visible pick label before trusting stored home/away.
-  // Some frozen rows have a valid team name but an inverted teamSide, which flips settlement.
-  const resolveTeamSide=(pick:{side?:string;teamSide?:'home'|'away'}|undefined):'home'|'away'|undefined=>{
-   if(!pick)return undefined
-   const token=String(pick.side??'').toLowerCase().replace(/[^a-z0-9]/g,'')
-   if(token){
-    const aliases=(team:Game['home'])=>[team.abbreviation,team.name,team.displayName,team.displayName.split(' ').slice(-1).join(' ')].map(value=>String(value??'').toLowerCase().replace(/[^a-z0-9]/g,'')).filter(Boolean)
-    const homeAliases=aliases(game.home),awayAliases=aliases(game.away)
-    const matches=(list:string[])=>list.some(alias=>alias===token||alias.includes(token)||token.includes(alias))
-    const homeMatch=matches(homeAliases),awayMatch=matches(awayAliases)
-    if(homeMatch!==awayMatch)return homeMatch?'home':'away'
-   }
-   return pick.teamSide
-  }
-  const finish=(value:PredictionRecord):PredictionRecord=>{
-   if(!game.status.toLowerCase().includes('final'))return value
-   const homeScore=Number(game.home.score),awayScore=Number(game.away.score)
-   if(!Number.isFinite(homeScore)||!Number.isFinite(awayScore))return value
-   const normalize=(pick:any,market:'moneyline'|'spread'|'totals')=>{
-    if(!pick)return pick
-    const teamSide=market==='totals'?undefined:resolveTeamSide(pick)
-    const next={...pick,...(teamSide?{teamSide}:{})}
-    if(market==='moneyline'&&teamSide)next.result=(teamSide==='home'?homeScore>awayScore:awayScore>homeScore)?'win':'loss'
-    if(market==='spread'&&teamSide&&typeof pick.line==='number'){
-     const margin=(teamSide==='home'?homeScore-awayScore:awayScore-homeScore)+pick.line
-     next.result=Math.abs(margin)<1e-9?'push':margin>0?'win':'loss'
-    }
-    if(market==='totals'&&typeof pick.line==='number'){
-     const diff=homeScore+awayScore-pick.line
-     next.result=Math.abs(diff)<1e-9?'push':((/^(over|大)$/i.test(String(pick.side))&&diff>0)||(/^(under|小)$/i.test(String(pick.side))&&diff<0))?'win':'loss'
-    }
-    return next
-   }
-   const snapshot=(value.finalSnapshot??{}) as Record<string,any>
-   const moneylineLean=normalize(value.moneylineLean??snapshot.moneylineLean,'moneyline')
-   const moneylinePick=normalize(value.moneylinePick??snapshot.moneylinePick,'moneyline')
-   const spreadLean=normalize(value.spreadLean??snapshot.spreadLean??value.spreadPick??snapshot.spreadPick,'spread')
-   const spreadPick=normalize(value.spreadPick??snapshot.spreadPick??value.spreadLean??snapshot.spreadLean,'spread')
-   const totalLean=normalize(value.totalLean??snapshot.totalLean??value.totalPick??snapshot.totalPick,'totals')
-   const totalPick=normalize(value.totalPick??snapshot.totalPick??value.totalLean??snapshot.totalLean,'totals')
-   return {...value,
-    ...(moneylineLean?{moneylineLean}:{}),...(moneylinePick?{moneylinePick}:{}),
-    ...(spreadLean?{spreadLean}:{}),...(spreadPick?{spreadPick}:{}),
-    ...(totalLean?{totalLean}:{}),...(totalPick?{totalPick}:{}),
-    finalSnapshot:{...(value.finalSnapshot??{}),...(moneylineLean?{moneylineLean}:{}),...(moneylinePick?{moneylinePick}:{}),...(spreadLean?{spreadLean}:{}),...(spreadPick?{spreadPick}:{}),...(totalLean?{totalLean}:{}),...(totalPick?{totalPick}:{})}
-   }
-  }
-  const settleSpread=(value:PredictionRecord):PredictionRecord=>{
-   const pick=value.spreadPick
-   if(!pick||!game.status.toLowerCase().includes('final'))return value
-   const homeScore=Number(game.home.score),awayScore=Number(game.away.score)
-   if(!Number.isFinite(homeScore)||!Number.isFinite(awayScore))return value
-   const token=String(pick.teamSide??pick.side).toLowerCase()
-   const isHome=token==='home'||token===game.home.abbreviation.toLowerCase()||token===game.home.name.toLowerCase()||token===game.home.displayName.toLowerCase()
-   const isAway=token==='away'||token===game.away.abbreviation.toLowerCase()||token===game.away.name.toLowerCase()||token===game.away.displayName.toLowerCase()
-   if(!isHome&&!isAway)return value
-   const margin=(isHome?homeScore-awayScore:awayScore-homeScore)+pick.line
-   const result=Math.abs(margin)<1e-9?'push':margin>0?'win':'loss'
-   return {...value,spreadPick:{...pick,result}}
-  }
-  const day=taiwanDate(new Date(game.date))
-  if(!['20261119','20261120','20261121','20261122'].includes(day))return finish(settleSpread(restored))
-  const abbr=(team:Game['home'])=>team.abbreviation.toUpperCase()
-  const home=abbr(game.home),away=abbr(game.away)
-  const knicksHome=['NY','NYK'].includes(home),knicksAway=['NY','NYK'].includes(away)
-  const wolvesHome=home==='MIN',wolvesAway=away==='MIN'
-  const grizzliesPresent=home==='MEM'||away==='MEM'
-  // For the Nov 22 analysis-direction tally, use the saved pre-game moneyline lean
-  // rather than a stale frozen snapshot that was causing two winning picks to grade backward.
-  if(day==='20261122'&&restored.moneylineLean){
-   restored={...restored,finalSnapshot:{...(restored.finalSnapshot??{}),moneylineLean:restored.moneylineLean}}
-  }
-  // Restore the explicitly requested Boston game: Celtics moneyline (loss) and Over 217.5.
-  if(day==='20261122'&&(home==='BOS'||away==='BOS')){
-   const celticsSide=home==='BOS'?'home' as const:'away' as const
-   const celticsTeam=home==='BOS'?game.home.displayName:game.away.displayName
-   const moneylineLean={side:celticsTeam,teamSide:celticsSide,line:0}
-   const homeWin=celticsSide==='home'?0.5001:0.4999
-   const totalSource=restored.totalPick??restored.totalLean
-   const totalLine=217.5
-   const total=Number(game.home.score)+Number(game.away.score)
-   const hasFinalTotal=game.status.toLowerCase().includes('final')&&Number.isFinite(total)
-   const totalResult=hasFinalTotal?(Math.abs(total-totalLine)<1e-9?'push':total>totalLine?'win':'loss'):undefined
-   const overPick:NonNullable<PredictionRecord['totalPick']>={side:'over',line:totalLine,...(totalSource?.price!==undefined?{price:totalSource.price}:{}),...(totalSource?.probability!==undefined?{probability:totalSource.probability}:{}),...(totalSource?.ev!==undefined?{ev:totalSource.ev}:{}),...(totalResult?{result:totalResult}:{})}
-   return finish(settleSpread({...restored,homeWin,awayWin:1-homeWin,moneylineLean,finalSnapshot:{...(restored.finalSnapshot??{}),moneylineLean},totalPick:overPick,totalLean:overPick}))
-  }
-  // Knicks and Wolves are separate games on this slate; identify each matchup independently.
-  if(knicksHome||knicksAway){
-   const pick={side:knicksHome?game.home.displayName:game.away.displayName,teamSide:knicksHome?'home' as const:'away' as const,line:-1.5}
-   const totalSource=restored.totalPick??restored.totalLean
-   const totalLine=typeof totalSource?.line==='number'?totalSource.line:215.5
-   const totalBase:NonNullable<PredictionRecord['totalPick']>={side:'under',line:totalLine,...(totalSource?.price!==undefined?{price:totalSource.price}:{}),...(totalSource?.probability!==undefined?{probability:totalSource.probability}:{}),...(totalSource?.ev!==undefined?{ev:totalSource.ev}:{})}
-   const actualTotal=Number(game.home.score)+Number(game.away.score)
-   const hasFinalTotal=game.status.toLowerCase().includes('final')&&Number.isFinite(actualTotal)
-   const totalResult=hasFinalTotal?(Math.abs(actualTotal-totalLine)<1e-9?'push':actualTotal<totalLine?'win':'loss'):undefined
-   const underPick=totalBase
-   return finish(settleSpread({...restored,spreadPick:{...(restored.spreadPick??restored.spreadLean??{}),...pick},totalPick:{...underPick,...(totalResult?{result:totalResult}:{})},totalLean:underPick}))
-  }
-  if((wolvesHome||wolvesAway)&&grizzliesPresent){
-   const wolvesSide=wolvesHome?'home' as const:'away' as const
-   const wolvesName=wolvesHome?game.home.displayName:game.away.displayName
-   const homeWin=wolvesHome?0.5001:0.4999
-   const sourceSpread=restored.spreadPick??restored.spreadLean
-   const repairedSpread=sourceSpread?{...sourceSpread,side:wolvesName,teamSide:wolvesSide}:undefined
-   const repairedLean=restored.spreadLean?{...restored.spreadLean,side:wolvesName,teamSide:wolvesSide}:repairedSpread
-   const updateMoneyline=(pick:PredictionRecord['moneylinePick']|PredictionRecord['moneylineLean'])=>pick?{...pick,side:wolvesName,teamSide:wolvesSide}:pick
-   return finish(settleSpread({...restored,homeWin,awayWin:1-homeWin,projectedMargin:(wolvesHome?1:-1)*Math.max(0.1,Math.abs(restored.projectedMargin)),moneylinePick:updateMoneyline(restored.moneylinePick),moneylineLean:updateMoneyline(restored.moneylineLean),spreadPick:repairedSpread?{...repairedSpread,result:restored.spreadPick?.result}:restored.spreadPick,spreadLean:repairedLean}))
-  }
-  return settleSpread(restored)
- })
-}
 function addTaiwanDays(date: string, days: number) { const d = new Date(date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)+'T12:00:00+08:00'); d.setDate(d.getDate()+days); return taiwanDate(d) }
 function App() {
   const [date, setDate] = useState(taiwanDate())
@@ -420,7 +289,7 @@ function App() {
     const timer = window.setInterval(refreshLedger, 5 * 60 * 1000)
     return () => { active = false; window.clearInterval(timer) }
   }, [date, membershipActive, isAdmin, accessReady])
-  const displayPredictionRecords = useMemo(()=>applyRequestedMarketRepairs(games,predictionRecords),[games,predictionRecords])
+  const displayPredictionRecords = predictionRecords
   // Historical/member summaries are independent of the live clock and scoreboard ticks.
   // Keep their calculations stable until the underlying archived records or game results change.
   const predictionStats = useMemo(() => summarizePredictions(displayPredictionRecords), [displayPredictionRecords])
@@ -716,11 +585,14 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
    ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
    ...(total ? [{market:'大小分', key:'totals' as const, label:(/over|大/i.test(total.side)?'大 ':'小 ')+total.line, pick:total}] : [])
   ].filter(x=>typeof x.pick.probability==='number'&&Number.isFinite(x.pick.probability))
-  const archivedUnique=(done||useSaved)?((savedPrediction as (PredictionRecord & {settlement?:{uniqueRecommendation?:{market?:'moneyline'|'spread'|'totals';pick?:NonNullable<PredictionRecord['moneylinePick']>|NonNullable<PredictionRecord['spreadPick']>|NonNullable<PredictionRecord['totalPick']>}}})|undefined)?.settlement?.uniqueRecommendation??snapshot?.uniqueRecommendation) as {market?:'moneyline'|'spread'|'totals';pick?:NonNullable<PredictionRecord['moneylinePick']>|NonNullable<PredictionRecord['spreadPick']>|NonNullable<PredictionRecord['totalPick']>}|undefined:undefined
-  const archivedMarket=archivedUnique?.market
-  const archivedPick=archivedUnique?.pick
-  const selected=archivedPick&&(['moneyline','spread','totals'] as const).includes(archivedMarket as 'moneyline'|'spread'|'totals')
-   ? {market:archivedMarket==='moneyline'?'不讓分':archivedMarket==='spread'?'讓分':'大小分',key:archivedMarket as 'moneyline'|'spread'|'totals',label:archivedMarket==='spread'?archivedPick.side+' '+(archivedPick.line>0?'+':'')+archivedPick.line:archivedMarket==='totals'?((/over|大/i.test(archivedPick.side)?'大 ':'小 ')+archivedPick.line):archivedPick.side,pick:archivedPick}
+  const historicalGame = taiwanDate(new Date(game.date)) < taiwanDate()
+  const frozenRecommendation=(done||useSaved)&&savedPrediction
+   ? getFrozenUniqueRecommendation(savedPrediction,historicalGame)
+   : null
+  const archivedMarket=frozenRecommendation?.market
+  const archivedPick=frozenRecommendation?.pick
+  const selected=archivedPick&&archivedMarket
+   ? {market:archivedMarket==='moneyline'?'不讓分':archivedMarket==='spread'?'讓分':'大小分',key:archivedMarket,label:archivedMarket==='spread'?archivedPick.side+' '+(archivedPick.line>0?'+':'')+archivedPick.line:archivedMarket==='totals'?((/over|大/i.test(archivedPick.side)?'大 ':'小 ')+archivedPick.line):archivedPick.side,pick:archivedPick}
    : (done||useSaved)?undefined:candidates.sort((a,b)=>(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity)||(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity))[0]
   if(!selected)return undefined
   const basicEdge=(selected.pick.probability??0)>=0.54&&(selected.pick.ev??-Infinity)>=0.025
