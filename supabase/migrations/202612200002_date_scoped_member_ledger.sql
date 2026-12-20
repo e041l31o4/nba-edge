@@ -41,7 +41,7 @@ begin
     select min(game_time) as first_game_time from day_records
   ),
   released_records as (
-    select record from day_records
+    select record - 'analysisChangeHistory' as record from day_records
     where (select first_game_time from day_release) <= now() + interval '24 hours'
   )
   select jsonb_set(
