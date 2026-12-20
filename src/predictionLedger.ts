@@ -68,11 +68,11 @@ export function getFrozenUniqueRecommendation(record: PredictionRecord, allowHis
   if (record.stage !== 'official') return null
   const snapshot = (record.finalSnapshot ?? {}) as Record<string, unknown>
   const settleHistorical = (candidate: FrozenUniqueRecommendation): FrozenUniqueRecommendation => {
-    const resolved = resolveLedgerTeamSide(record, candidate.pick, candidate.market) ?? candidate.pick
-    const result = allowHistoricalFallback && !resolved.result && Number.isFinite(record.actualHome) && Number.isFinite(record.actualAway)
+    const resolved = resolveLedgerTeamSide(record, candidate.pick, candidate.market)
+    const result = allowHistoricalFallback && !candidate.pick.result && Number.isFinite(record.actualHome) && Number.isFinite(record.actualAway)
       ? gradeLedgerPick(resolved, candidate.market, Number(record.actualHome), Number(record.actualAway))
       : null
-    return { ...candidate, pick: { ...resolved, ...(result ? { result } : {}) } }
+    return { ...candidate, pick: { ...candidate.pick, ...(resolved?.teamSide ? { teamSide: resolved.teamSide } : {}), ...(result ? { result } : {}) } }
   }
   const persisted = (record.settlement?.uniqueRecommendation ?? snapshot.uniqueRecommendation) as FrozenUniqueRecommendation | undefined
   if (persisted?.pick && ['moneyline','spread','totals'].includes(String(persisted.market))) return allowHistoricalFallback ? settleHistorical(persisted) : persisted
@@ -83,7 +83,7 @@ export function getFrozenUniqueRecommendation(record: PredictionRecord, allowHis
     { market: 'moneyline', pick: (record.moneylinePick ?? snapshot.moneylinePick ?? record.moneylineLean ?? snapshot.moneylineLean) as FrozenUniqueRecommendation['pick'] },
     { market: 'spread', pick: (record.spreadPick ?? snapshot.spreadPick ?? record.openingSnapshot?.spreadPick ?? record.spreadLean ?? snapshot.spreadLean) as FrozenUniqueRecommendation['pick'] },
     { market: 'totals', pick: (record.totalPick ?? snapshot.totalPick ?? record.totalLean ?? snapshot.totalLean) as FrozenUniqueRecommendation['pick'] }
-  ].filter(item => !!item.pick && typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
+  ].filter((item): item is FrozenUniqueRecommendation => !!item.pick && typeof item.pick.side === 'string' && typeof item.pick.line === 'number' && typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
   candidates.sort((a,b) => (b.pick.probability ?? -Infinity) - (a.pick.probability ?? -Infinity) ||
     (b.pick.ev ?? -Infinity) - (a.pick.ev ?? -Infinity))
   return candidates[0] ? settleHistorical(candidates[0]) : null
