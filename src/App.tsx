@@ -716,7 +716,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
    ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
    ...(total ? [{market:'大小分', key:'totals' as const, label:(/over|大/i.test(total.side)?'大 ':'小 ')+total.line, pick:total}] : [])
   ].filter(x=>typeof x.pick.probability==='number'&&Number.isFinite(x.pick.probability))
-  const archivedUnique=(done||useSaved)?snapshot?.uniqueRecommendation as {market?:'moneyline'|'spread'|'totals';pick?:NonNullable<PredictionRecord['moneylinePick']>|NonNullable<PredictionRecord['spreadPick']>|NonNullable<PredictionRecord['totalPick']>}|undefined:undefined
+  const archivedUnique=(done||useSaved)?((savedPrediction as PredictionRecord & {settlement?:{uniqueRecommendation?:{market?:'moneyline'|'spread'|'totals';pick?:NonNullable<PredictionRecord['moneylinePick']>|NonNullable<PredictionRecord['spreadPick']>|NonNullable<PredictionRecord['totalPick']>}}}).settlement?.uniqueRecommendation??snapshot?.uniqueRecommendation) as {market?:'moneyline'|'spread'|'totals';pick?:NonNullable<PredictionRecord['moneylinePick']>|NonNullable<PredictionRecord['spreadPick']>|NonNullable<PredictionRecord['totalPick']>}|undefined:undefined
   const archivedMarket=archivedUnique?.market
   const archivedPick=archivedUnique?.pick
   const selected=archivedPick&&(['moneyline','spread','totals'] as const).includes(archivedMarket as 'moneyline'|'spread'|'totals')
