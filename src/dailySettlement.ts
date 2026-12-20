@@ -139,7 +139,8 @@ export function buildDailySettlementReport(
     for (const result of [grade(moneylineLean, 'moneyline', home, away), grade(spreadLean, 'spread', home, away), grade(totalLean, 'totals', home, away)]) addOutcome(allMarkets, result)
 
     const selected = getFrozenUniqueRecommendation(record, date < new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date()).replace(/-/g,''))
-    addOutcome(selectedRecommendation, selected ? grade(selected.pick, selected.market, home, away) : null)
+    const selectedPick = selected ? resolveDailyTeamSide(selected.pick, game.home.abbreviation, game.away.abbreviation) : null
+    addOutcome(selectedRecommendation, selected && selectedPick ? grade(selectedPick, selected.market, home, away) : null)
 
     addOutcome(moneylinePicks, grade(lean('moneylinePick', record.moneylinePick), 'moneyline', home, away))
     addOutcome(spreadPicks, grade(lean('spreadPick', record.spreadPick), 'spread', home, away))
