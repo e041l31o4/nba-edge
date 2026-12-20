@@ -24,6 +24,12 @@ function marketSnapshotLabel(market:'moneyline'|'spread'|'total',value:Record<st
  return side+line+probability+price+ev
 }
 function sameValue(a:unknown,b:unknown){return JSON.stringify(a??null)===JSON.stringify(b??null)}
+function teamNameMatches(value:string,team:{name:string;displayName:string;abbreviation:string}){
+ const normalize=(text:string)=>text.toLowerCase().replace(/[^a-z0-9]/g,'')
+ const candidate=normalize(value)
+ const aliases=[team.name,team.displayName,team.abbreviation,team.name.split(' ').slice(-1)[0],team.displayName.split(' ').slice(-1)[0]].map(normalize).filter(x=>x.length>=3)
+ return !!candidate&&aliases.some(alias=>candidate===alias||candidate.includes(alias)||alias.includes(candidate))
+}
 export default function MatchAnalysis({game,odds,oddsHistory,teamForm,injuryData,rosterData,teamMetrics,calibrator,marketErrorCalibration,marketBacktest,savedPrediction,isAdmin=false,onBack,onPredictionSaved}:{game:Game;odds:OddsRecord|null;oddsHistory:OddsSnapshot[];teamForm:TeamFormData|null;injuryData:InjuryData|null;rosterData:RosterData|null;teamMetrics:TeamMetricsData|null;calibrator:ProbabilityCalibrator|null;marketErrorCalibration?:MarketErrorCalibration|null;marketBacktest?:Partial<Record<'h2h'|'spreads'|'totals',{decided:number;sampleSize:number;hitRate:number|null;roi:number|null}>>|null;savedPrediction?:PredictionRecord;isAdmin?:boolean;onBack:()=>void;onPredictionSaved?:(record:PredictionRecord)=>void}){
  const market=useMemo(()=>{if(!odds?.source?.toLowerCase().includes('taiwan sports lottery'))return [];const normalize=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,'');const matches=(source:string,target:string)=>{const a=normalize(source),b=normalize(target);return a===b||a.includes(b)||b.includes(a)};const g=odds?.games.find(x=>matches(x.home_team,game.home.name)||matches(x.home_team,game.home.displayName)?(matches(x.away_team,game.away.name)||matches(x.away_team,game.away.displayName)):false);const timed=g&&Number.isFinite(Date.parse(g.commence_time))&&Math.abs(Date.parse(g.commence_time)-Date.parse(game.date))<60_000?g:undefined;return (timed?.bookmakers??[]).filter(book=>book.title.includes('玩運彩「運彩盤」欄位'))},[odds,game])
  const gameSnapshots=(oddsHistory??[]).filter(x=>x.gameId===game.id).sort((a,b)=>new Date(a.capturedAt).getTime()-new Date(b.capturedAt).getTime())
@@ -76,7 +82,7 @@ export default function MatchAnalysis({game,odds,oddsHistory,teamForm,injuryData
  const homeRotation=rotationSummary(game.home.abbreviation),awayRotation=rotationSummary(game.away.abbreviation)
  const hf=teamForm?.teams?.[String(game.home.id)]?.last10??[],af=teamForm?.teams?.[String(game.away.id)]?.last10??[]
  const injuryUpdated=injuryData?.updatedAt?new Date(injuryData.updatedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'尚無資料'
- const homeSpread=spread.filter(x=>x.point!==undefined).map(x=>({...x,isHome:x.name.toLowerCase().includes(game.home.abbreviation.toLowerCase())||x.name.toLowerCase().includes(game.home.displayName.toLowerCase())||x.name.toLowerCase()===game.home.name.toLowerCase()})).filter(x=>x.isHome||x.name.toLowerCase().includes(game.away.abbreviation.toLowerCase())||x.name.toLowerCase().includes(game.away.displayName.toLowerCase())||x.name.toLowerCase()===game.away.name.toLowerCase())
+ const homeSpread=spread.filter(x=>x.point!==undefined).map(x=>({...x,isHome:teamNameMatches(x.name,game.home)})).filter(x=>x.isHome||teamNameMatches(x.name,game.away))
  const hasOfficialFrozenMemberPrediction=!isAdmin&&!!savedPrediction&&savedPrediction.stage==='official'
  const marketPicks=useMemo(()=>{
   if(hasOfficialFrozenMemberPrediction&&savedPrediction){
@@ -138,9 +144,8 @@ export default function MatchAnalysis({game,odds,oddsHistory,teamForm,injuryData
  const preliminaryMoneyline=useMemo(()=>{
   if(!report.available)return null
   const candidates=moneyline.flatMap(x=>{
-   const name=x.name.toLowerCase()
-   const isHome=name.includes(game.home.abbreviation.toLowerCase())||name.includes(game.home.displayName.toLowerCase())||name===game.home.name.toLowerCase()
-   const isAway=name.includes(game.away.abbreviation.toLowerCase())||name.includes(game.away.displayName.toLowerCase())||name===game.away.name.toLowerCase()
+   const isHome=teamNameMatches(x.name,game.home)
+   const isAway=teamNameMatches(x.name,game.away)
    if(isHome===isAway)return []
    const probability=isHome?report.homeWin:report.awayWin
    return [{...x,teamSide:isHome?'home' as const:'away' as const,probability,ev:decimalExpectedValue(probability,x.price)}]
@@ -158,7 +163,7 @@ export default function MatchAnalysis({game,odds,oddsHistory,teamForm,injuryData
    const tt=savedPrediction.totalPick
    if(tt)add('大小分',(tt.side==='over'?'大':'小')+' '+tt.line,tt.probability,tt.ev,tt.result)
   }else if(report.available&&report.confidence!=='低'&&report.injuryRisk!=='偏高'&&report.injuryRisk!=='待確認'){
-   if(marketErrorCalibration?.moneylineRecommendationReady)moneyline.forEach(x=>{const n=x.name.toLowerCase();const home=n.includes(game.home.abbreviation.toLowerCase())||n.includes(game.home.displayName.toLowerCase())||n===game.home.name.toLowerCase();const away=n.includes(game.away.abbreviation.toLowerCase())||n.includes(game.away.displayName.toLowerCase())||n===game.away.name.toLowerCase();const p=home?report.homeWin:away?report.awayWin:undefined;if(p!==undefined)add('不讓分',x.name+' 勝',p,decimalExpectedValue(p,x.price))})
+   if(marketErrorCalibration?.moneylineRecommendationReady)moneyline.forEach(x=>{const home=teamNameMatches(x.name,game.home);const away=teamNameMatches(x.name,game.away);const p=home?report.homeWin:away?report.awayWin:undefined;if(p!==undefined)add('不讓分',x.name+' 勝',p,decimalExpectedValue(p,x.price))})
    if(marketPicks.spread?.qualified)add('讓分',marketPicks.spread.label,marketPicks.spread.probability,marketPicks.spread.ev)
    if(marketPicks.total?.qualified)add('大小分',marketPicks.total.label,marketPicks.total.probability,marketPicks.total.ev)
   }
