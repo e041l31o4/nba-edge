@@ -65,15 +65,17 @@ export type FrozenUniqueRecommendation = {
  * Never use live model output or today's mutable analysis as a fallback.
  */
 export function getFrozenUniqueRecommendation(record: PredictionRecord, allowHistoricalFallback = false): FrozenUniqueRecommendation | null {
-  if (record.stage !== 'official' || !record.finalSnapshot || !Object.keys(record.finalSnapshot).length) return null
-  const snapshot = record.finalSnapshot as Record<string, unknown>
+  if (record.stage !== 'official') return null
+  const snapshot = (record.finalSnapshot ?? {}) as Record<string, unknown>
   const persisted = (record.settlement?.uniqueRecommendation ?? snapshot.uniqueRecommendation) as FrozenUniqueRecommendation | undefined
   if (persisted?.pick && ['moneyline','spread','totals'].includes(String(persisted.market))) return persisted
   if (!allowHistoricalFallback) return null
+  // Legacy official rows before the explicit uniqueRecommendation field was added
+  // stored the frozen market directions either in finalSnapshot or on the official row.
   const candidates: FrozenUniqueRecommendation[] = [
-    { market: 'moneyline', pick: (snapshot.moneylinePick ?? snapshot.moneylineLean) as FrozenUniqueRecommendation['pick'] },
-    { market: 'spread', pick: (snapshot.spreadPick ?? snapshot.spreadLean) as FrozenUniqueRecommendation['pick'] },
-    { market: 'totals', pick: (snapshot.totalPick ?? snapshot.totalLean) as FrozenUniqueRecommendation['pick'] }
+    { market: 'moneyline', pick: (snapshot.moneylinePick ?? record.moneylinePick ?? snapshot.moneylineLean ?? record.moneylineLean) as FrozenUniqueRecommendation['pick'] },
+    { market: 'spread', pick: (snapshot.spreadPick ?? record.spreadPick ?? snapshot.spreadLean ?? record.spreadLean ?? record.openingSnapshot?.spreadPick) as FrozenUniqueRecommendation['pick'] },
+    { market: 'totals', pick: (snapshot.totalPick ?? record.totalPick ?? snapshot.totalLean ?? record.totalLean) as FrozenUniqueRecommendation['pick'] }
   ].filter(item => !!item.pick && typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
   candidates.sort((a,b) => (b.pick.probability ?? -Infinity) - (a.pick.probability ?? -Infinity) ||
     (b.pick.ev ?? -Infinity) - (a.pick.ev ?? -Infinity))
@@ -226,7 +228,7 @@ export function summarizeSelectedRecommendations(records:PredictionRecord[]){
       .format(new Date()).replace(/-/g,'')
     const archived=getFrozenUniqueRecommendation(record,gameDate<today)
     if(!archived){tallyOutcome(tally,null);continue}
-    tallyOutcome(tally,gradeLedgerPick(archived.pick,archived.market,Number(record.actualHome),Number(record.actualAway)))
+    tallyOutcome(tally,gradeLedgerPick(resolveLedgerTeamSide(record,archived.pick,archived.market),archived.market,Number(record.actualHome),Number(record.actualAway)))
   }
   return {...tally,gamesWithOfficialResult}
 }
