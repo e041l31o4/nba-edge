@@ -67,8 +67,15 @@ export type FrozenUniqueRecommendation = {
 export function getFrozenUniqueRecommendation(record: PredictionRecord, allowHistoricalFallback = false): FrozenUniqueRecommendation | null {
   if (record.stage !== 'official') return null
   const snapshot = (record.finalSnapshot ?? {}) as Record<string, unknown>
+  const settleHistorical = (candidate: FrozenUniqueRecommendation): FrozenUniqueRecommendation => {
+    const resolved = resolveLedgerTeamSide(record, candidate.pick, candidate.market) ?? candidate.pick
+    const result = allowHistoricalFallback && !resolved.result && Number.isFinite(record.actualHome) && Number.isFinite(record.actualAway)
+      ? gradeLedgerPick(resolved, candidate.market, Number(record.actualHome), Number(record.actualAway))
+      : null
+    return { ...candidate, pick: { ...resolved, ...(result ? { result } : {}) } }
+  }
   const persisted = (record.settlement?.uniqueRecommendation ?? snapshot.uniqueRecommendation) as FrozenUniqueRecommendation | undefined
-  if (persisted?.pick && ['moneyline','spread','totals'].includes(String(persisted.market))) return persisted
+  if (persisted?.pick && ['moneyline','spread','totals'].includes(String(persisted.market))) return allowHistoricalFallback ? settleHistorical(persisted) : persisted
   if (!allowHistoricalFallback) return null
   // Legacy official rows before the explicit uniqueRecommendation field was added
   // stored the frozen market directions either in finalSnapshot or on the official row.
@@ -79,7 +86,7 @@ export function getFrozenUniqueRecommendation(record: PredictionRecord, allowHis
   ].filter(item => !!item.pick && typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
   candidates.sort((a,b) => (b.pick.probability ?? -Infinity) - (a.pick.probability ?? -Infinity) ||
     (b.pick.ev ?? -Infinity) - (a.pick.ev ?? -Infinity))
-  return candidates[0] ?? null
+  return candidates[0] ? settleHistorical(candidates[0]) : null
 }
 
 export function summarizePredictions(records: PredictionRecord[]) {
