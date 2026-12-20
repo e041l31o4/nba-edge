@@ -735,9 +735,9 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
    if(done&&hasScore){
     const home=Number(game.home.score),away=Number(game.away.score)
     if(Number.isFinite(home)&&Number.isFinite(away)){
-     if(selected.key==='moneyline')result=selected.pick.teamSide==='home'?(home>away?'win':'loss'):(away>home?'win':'loss')
-     else if(selected.key==='spread'&&selected.pick.teamSide){
-      const margin=(selected.pick.teamSide==='home'?home-away:away-home)+selected.pick.line
+     if(selected.key==='moneyline')result=(selected.pick as {teamSide?:'home'|'away'}).teamSide==='home'?(home>away?'win':'loss'):(away>home?'win':'loss')
+     else if(selected.key==='spread'&&(selected.pick as {teamSide?:'home'|'away'}).teamSide){
+      const margin=((selected.pick as {teamSide?:'home'|'away'}).teamSide==='home'?home-away:away-home)+selected.pick.line
       result=Math.abs(margin)<1e-9?'push':margin>0?'win':'loss'
      }else if(selected.key==='totals'){
       const diff=home+away-selected.pick.line
