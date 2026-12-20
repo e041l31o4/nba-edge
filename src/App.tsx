@@ -484,7 +484,7 @@ const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamM
  }
  // Card recommendations only use the Taiwan Sports Lottery market feed, never international odds.
  const lotteryGame=odds?.source?.toLowerCase().includes('taiwan sports lottery')
-  ? odds.games.find(x=>teamNameMatches(x.home_team,game.home)&&teamNameMatches(x.away_team,game.away)&&Number.isFinite(Date.parse(x.commence_time))&&Math.abs(Date.parse(x.commence_time)-Date.parse(game.date))<60_000)
+  ? odds.games.find(x=>String(x.id)===String(game.id))??odds.games.find(x=>teamNameMatches(x.home_team,game.home)&&teamNameMatches(x.away_team,game.away)&&Number.isFinite(Date.parse(x.commence_time))&&Math.abs(Date.parse(x.commence_time)-Date.parse(game.date))<60_000)
   : undefined
  const lotteryBooks=lotteryGame?.bookmakers??[]
  const cardSpread=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='spreads').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,point:o.point,price:o.price}))))
