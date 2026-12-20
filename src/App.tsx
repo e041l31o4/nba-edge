@@ -575,17 +575,18 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
    totalLean:savedPrediction.totalLean,
    totalPick:savedPrediction.totalPick
   }:undefined) as Record<string,unknown>|undefined
-  const hasFrozenSnapshot=!!snapshot&&Object.keys(snapshot).length>0
+  const historicalGame = taiwanDate(new Date(game.date)) < taiwanDate()
+  const hasTopLevelArchivedMarkets = historicalGame && !!(savedPrediction.moneylinePick||savedPrediction.spreadPick||savedPrediction.totalPick||savedPrediction.moneylineLean||savedPrediction.spreadLean||savedPrediction.totalLean)
+  const hasFrozenSnapshot=(!!snapshot&&Object.keys(snapshot).length>0)||hasTopLevelArchivedMarkets
   if ((done||useSaved) && (savedPrediction.stage!=='official'||!hasFrozenSnapshot||snapshot?.marketDataVerified===false||snapshot?.analysisDataVerified===false)) return undefined
-  const moneyline=((done||useSaved)?snapshot?.moneylinePick:(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
-  const spread=((done||useSaved)?snapshot?.spreadPick:(snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
-  const total=((done||useSaved)?snapshot?.totalPick:(snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
+  const moneyline=((done||useSaved)?(snapshot?.moneylinePick??snapshot?.moneylineLean??(historicalGame?(savedPrediction.moneylinePick??savedPrediction.moneylineLean):undefined)):(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
+  const spread=((done||useSaved)?(snapshot?.spreadPick??snapshot?.spreadLean??(historicalGame?(savedPrediction.spreadPick??savedPrediction.spreadLean):undefined)):(snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
+  const total=((done||useSaved)?(snapshot?.totalPick??snapshot?.totalLean??(historicalGame?(savedPrediction.totalPick??savedPrediction.totalLean):undefined)):(snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
   const candidates = [
    ...(moneyline ? [{market:'不讓分', key:'moneyline' as const, label:moneyline.side, pick:moneyline}] : []),
    ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
    ...(total ? [{market:'大小分', key:'totals' as const, label:(/over|大/i.test(total.side)?'大 ':'小 ')+total.line, pick:total}] : [])
   ].filter(x=>typeof x.pick.probability==='number'&&Number.isFinite(x.pick.probability))
-  const historicalGame = taiwanDate(new Date(game.date)) < taiwanDate()
   const frozenRecommendation=(done||useSaved)&&savedPrediction
    ? getFrozenUniqueRecommendation(savedPrediction,historicalGame)
    : null
