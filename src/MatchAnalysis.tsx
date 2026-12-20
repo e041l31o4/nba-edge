@@ -43,7 +43,7 @@ export default function MatchAnalysis({game,odds,oddsHistory,teamForm,injuryData
  const totals=market.flatMap(b=>b.markets.filter(m=>m.key==='totals').flatMap(m=>m.outcomes.map(o=>({book:b.title,...o}))))
  const moneyline=market.flatMap(b=>b.markets.filter(m=>m.key==='h2h').flatMap(m=>m.outcomes.map(o=>({book:b.title,...o}))))
  const calculatedReport=analyzeMatch(game,teamForm,injuryData,calibrator,teamMetrics)
- const hasFrozenMemberPrediction=!isAdmin&&!!savedPrediction&&(['preliminary','final'].includes(savedPrediction.analysisStatus??'')||savedPrediction.stage==='official')
+ const hasFrozenMemberPrediction=!isAdmin&&!!savedPrediction&&savedPrediction.stage==='official'
  // Members see the full analysis, while forecast values stay tied to the saved pregame snapshot.
  const report=hasFrozenMemberPrediction?{...calculatedReport,homeWin:savedPrediction!.homeWin,awayWin:savedPrediction!.awayWin,projectedMargin:savedPrediction!.projectedMargin,projectedTotal:savedPrediction!.projectedTotal,projectedHome:(savedPrediction!.projectedTotal+savedPrediction!.projectedMargin)/2,projectedAway:(savedPrediction!.projectedTotal-savedPrediction!.projectedMargin)/2}:calculatedReport
  const homeInj=report.homeInjuries,awayInj=report.awayInjuries
