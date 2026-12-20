@@ -85,14 +85,22 @@ export default function MatchAnalysis({game,odds,oddsHistory,teamForm,injuryData
  const homeSpread=spread.filter(x=>x.point!==undefined).map(x=>({...x,isHome:teamNameMatches(x.name,game.home)})).filter(x=>x.isHome||teamNameMatches(x.name,game.away))
  const hasOfficialFrozenMemberPrediction=!isAdmin&&!!savedPrediction&&savedPrediction.stage==='official'
  const marketPicks=useMemo(()=>{
-  if(hasOfficialFrozenMemberPrediction&&savedPrediction){
-   const spreadPick=savedPrediction.spreadPick??savedPrediction.spreadLean
-   const totalPick=savedPrediction.totalPick??savedPrediction.totalLean
-   const spread=spreadPick?{...spreadPick,label:`${spreadPick.side} ${spreadPick.line>0?'+':''}${spreadPick.line}`,qualified:!!savedPrediction.spreadPick}:null
-   const total=totalPick?{...totalPick,label:`${totalPick.side==='over'?'大分':'小分'} ${totalPick.line}`,qualified:!!savedPrediction.totalPick}:null
-   return {spread,total,blocked:false,spreadGrade:spread?.qualified?'推薦資格通過':'觀察方向（未達推薦門檻）',totalGrade:total?.qualified?'推薦資格通過':'觀察方向（未達推薦門檻）'}
+  // Keep each existing official market pick immutable. If an official row is
+  // incomplete (for example, only moneyline was frozen), calculate only the
+  // missing spread/total display direction from the same V2.5 report + market
+  // quotes used by the live analysis. Never copy the member unique pick into
+  // another market, and never replace a market that already has a frozen pick.
+  const frozenSpread=hasOfficialFrozenMemberPrediction&&savedPrediction
+   ? savedPrediction.spreadPick??savedPrediction.spreadLean??null : null
+  const frozenTotal=hasOfficialFrozenMemberPrediction&&savedPrediction
+   ? savedPrediction.totalPick??savedPrediction.totalLean??null : null
+  const frozenSpreadView=frozenSpread?{...frozenSpread,label:`${frozenSpread.side} ${frozenSpread.line>0?'+':''}${frozenSpread.line}`,qualified:!!savedPrediction?.spreadPick}:null
+  const frozenTotalView=frozenTotal?{...frozenTotal,label:`${frozenTotal.side==='over'?'大分':'小分'} ${frozenTotal.line}`,qualified:!!savedPrediction?.totalPick}:null
+  if(!report.available)return {
+   spread:frozenSpreadView,total:frozenTotalView,blocked:!frozenSpreadView&&!frozenTotalView,
+   spreadGrade:frozenSpreadView?.qualified?'推薦資格通過':'觀察方向（未達推薦門檻）',
+   totalGrade:frozenTotalView?.qualified?'推薦資格通過':'觀察方向（未達推薦門檻）'
   }
-  if(!report.available)return {spread:null,total:null,blocked:true}
   const spreadGroups=new Map<string,typeof homeSpread>()
    homeSpread.filter(x=>typeof x.point==='number'&&Number.isFinite(x.price)&&x.price>1).forEach(x=>{
     const key=String(x.book)+'|'+String(Math.abs(x.point!))
@@ -135,7 +143,11 @@ export default function MatchAnalysis({game,odds,oddsHistory,teamForm,injuryData
    const qualified=recommendationReady&&candidate.ev>=0.025&&candidate.probability>=0.54&&report.confidence!=='低'&&report.injuryRisk!=='偏高'&&report.injuryRisk!=='待確認'
    return {...candidate,qualified,calibrationReady,recommendationReady}
   }
-  const spread=choose(spreadCandidates,'spread'),total=choose(totalCandidates,'total')
+  const calculatedSpread=choose(spreadCandidates,'spread'),calculatedTotal=choose(totalCandidates,'total')
+  // A present official market value always wins; calculation is a fallback
+  // only for the specific market whose frozen value is absent.
+  const spread=frozenSpreadView??calculatedSpread
+  const total=frozenTotalView??calculatedTotal
   const spreadBacktestCount=marketBacktest?.spreads?.decided??0
   const totalBacktestCount=marketBacktest?.totals?.decided??0
   const grade=(pick:any,count:number)=>{if(!pick)return '無完整配對盤口';const strong=pick.ev>=0.08&&pick.probability>=0.60&&report.confidence==='高'&&report.injuryRisk==='低';const risks:string[]=[];if(pick.ev<0.025)risks.push('EV偏低');if(pick.probability<0.54)risks.push('模型機率偏低');if(report.confidence==='低')risks.push('信心偏低');if(report.injuryRisk==='偏高')risks.push('傷兵風險偏高');if(report.injuryRisk==='待確認')risks.push('傷兵狀態待確認');if(!pick.calibrationReady)risks.push('市場機率尚未通過跨季校準');if(!pick.recommendationReady)risks.push('市場實績樣本／ROI 尚未達正式推薦門檻');const label='推薦資格｜'+(pick.qualified?'通過':'未通過；保留模型方向')+'｜信心'+(strong?'較強':'一般')+(risks.length?'（'+risks.join('、')+'）':'');return count<30?label+'（歷史回測 '+count+' 場，樣本持續累積）':label}
