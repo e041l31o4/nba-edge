@@ -53,6 +53,33 @@ export async function getPredictionRecords(gameDate?: string): Promise<Predictio
   return payload.records.filter((x:PredictionRecord)=>x && typeof x.gameId==='string')
 }
 
+export type FrozenUniqueRecommendation = {
+  market: 'moneyline' | 'spread' | 'totals'
+  pick: { side: string; teamSide?: 'home'|'away'; line: number; price?: number; probability?: number; ev?: number; result?: 'win'|'loss'|'push'|'ungraded' }
+}
+
+/**
+ * Read the immutable official snapshot. For already-completed historical games only,
+ * retain the legacy display rule: choose the highest-probability direction from the
+ * frozen three-market snapshot when an explicit uniqueRecommendation was not stored.
+ * Never use live model output or today's mutable analysis as a fallback.
+ */
+export function getFrozenUniqueRecommendation(record: PredictionRecord, allowHistoricalFallback = false): FrozenUniqueRecommendation | null {
+  if (record.stage !== 'official' || !record.finalSnapshot || !Object.keys(record.finalSnapshot).length) return null
+  const snapshot = record.finalSnapshot as Record<string, unknown>
+  const persisted = (record.settlement?.uniqueRecommendation ?? snapshot.uniqueRecommendation) as FrozenUniqueRecommendation | undefined
+  if (persisted?.pick && ['moneyline','spread','totals'].includes(String(persisted.market))) return persisted
+  if (!allowHistoricalFallback) return null
+  const candidates: FrozenUniqueRecommendation[] = [
+    { market: 'moneyline', pick: (snapshot.moneylinePick ?? snapshot.moneylineLean) as FrozenUniqueRecommendation['pick'] },
+    { market: 'spread', pick: (snapshot.spreadPick ?? snapshot.spreadLean) as FrozenUniqueRecommendation['pick'] },
+    { market: 'totals', pick: (snapshot.totalPick ?? snapshot.totalLean) as FrozenUniqueRecommendation['pick'] }
+  ].filter(item => !!item.pick && typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
+  candidates.sort((a,b) => (b.pick.probability ?? -Infinity) - (a.pick.probability ?? -Infinity) ||
+    (b.pick.ev ?? -Infinity) - (a.pick.ev ?? -Infinity))
+  return candidates[0] ?? null
+}
+
 export function summarizePredictions(records: PredictionRecord[]) {
   const official = records.filter(x => x.stage === 'official')
   const settled = official.filter(x => x.settledAt && Number.isFinite(x.actualHome) && Number.isFinite(x.actualAway))
@@ -191,23 +218,15 @@ export function summarizeSelectedRecommendations(records:PredictionRecord[]){
   const tally=blankTally()
   let gamesWithOfficialResult=0
   for(const record of records){
-    if(record.stage!=='official'||!record.settledAt||!Number.isFinite(record.actualHome)||!Number.isFinite(record.actualAway))continue
+    if(record.stage!=='official'||!Number.isFinite(record.actualHome)||!Number.isFinite(record.actualAway))continue
     gamesWithOfficialResult++
-    const home=Number(record.actualHome),away=Number(record.actualAway)
-    const frozen=(record.finalSnapshot??{}) as Record<string,unknown>
-    const recovered=frozen.uniqueRecommendation as {market?:'moneyline'|'spread'|'totals';pick?:LedgerPick}|undefined
-    if(recovered?.pick&&(['moneyline','spread','totals'] as const).includes(recovered.market as 'moneyline'|'spread'|'totals')){
-      tallyOutcome(tally,gradeLedgerPick(recovered.pick,recovered.market as LedgerMarket,home,away))
-      continue
-    }
-    const candidates=[
-      {market:'moneyline' as const,pick:frozenPick(record,'moneylinePick',record.moneylinePick)},
-      {market:'spread' as const,pick:frozenPick(record,'spreadPick',record.spreadPick)},
-      {market:'totals' as const,pick:frozenPick(record,'totalPick',record.totalPick)}
-    ].filter(item=>!!item.pick&&typeof item.pick.probability==='number'&&item.pick.probability>=0.54&&typeof item.pick.ev==='number'&&item.pick.ev>=0.025)
-      .sort((a,b)=>(b.pick?.ev??-Infinity)-(a.pick?.ev??-Infinity)||(b.pick?.probability??0)-(a.pick?.probability??0))
-    const selected=candidates[0]
-    tallyOutcome(tally,selected?gradeLedgerPick(selected.pick,selected.market,home,away):null)
+    const gameDate = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit' })
+      .format(new Date(record.date)).replace(/-/g,'')
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit' })
+      .format(new Date()).replace(/-/g,'')
+    const archived=getFrozenUniqueRecommendation(record,gameDate<today)
+    if(!archived){tallyOutcome(tally,null);continue}
+    tallyOutcome(tally,gradeLedgerPick(archived.pick,archived.market,Number(record.actualHome),Number(record.actualAway)))
   }
   return {...tally,gamesWithOfficialResult}
 }
