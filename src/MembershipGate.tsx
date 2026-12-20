@@ -139,6 +139,9 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
       void refresh(data.session).catch(e => { setError(e.message || '會員資料讀取失敗'); setReady(true) })
     })
     const { data: listener } = supabase.auth.onAuthStateChange((event, next) => {
+      // getSession() above already handles the initial session. Ignoring the
+      // duplicate INITIAL_SESSION event prevents two simultaneous gate refreshes.
+      if (event === 'INITIAL_SESSION') return
       if (event === 'PASSWORD_RECOVERY') setAuthView('reset')
       setSession(next)
       setReady(false)
