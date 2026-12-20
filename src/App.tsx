@@ -577,7 +577,10 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   const historicalGame = taiwanDate(new Date(game.date)) < taiwanDate()
   const hasTopLevelArchivedMarkets = historicalGame && !!(savedPrediction.moneylinePick||savedPrediction.spreadPick||savedPrediction.totalPick||savedPrediction.moneylineLean||savedPrediction.spreadLean||savedPrediction.totalLean)
   const hasFrozenSnapshot=(!!snapshot&&Object.keys(snapshot).length>0)||hasTopLevelArchivedMarkets
-  if ((done||useSaved) && (savedPrediction.stage!=='official'||!hasFrozenSnapshot||snapshot?.marketDataVerified===false||snapshot?.analysisDataVerified===false)) return undefined
+  // A user-confirmed immutable member unique pick must remain visible even when
+  // the wider three-market snapshot is marked unverified. Do not replace or recalculate market analysis.
+  const hasFrozenUniqueRecommendation=!!savedPrediction&&!!getFrozenUniqueRecommendation(savedPrediction,historicalGame)
+  if ((done||useSaved) && (!savedPrediction||savedPrediction.stage!=='official'||!hasFrozenSnapshot||((snapshot?.marketDataVerified===false||snapshot?.analysisDataVerified===false)&&!hasFrozenUniqueRecommendation))) return undefined
   const moneyline=((done||useSaved)?(snapshot?.moneylinePick??snapshot?.moneylineLean??(historicalGame?(savedPrediction.moneylinePick??savedPrediction.moneylineLean):undefined)):(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
   const spread=((done||useSaved)?(snapshot?.spreadPick??snapshot?.spreadLean??(historicalGame?(savedPrediction.spreadPick??savedPrediction.spreadLean):undefined)):(snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
   const total=((done||useSaved)?(snapshot?.totalPick??snapshot?.totalLean??(historicalGame?(savedPrediction.totalPick??savedPrediction.totalLean):undefined)):(snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
