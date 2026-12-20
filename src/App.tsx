@@ -582,11 +582,18 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   const moneyline=((done||useSaved)?(snapshot?.moneylinePick??snapshot?.moneylineLean??(historicalGame?(savedPrediction.moneylinePick??savedPrediction.moneylineLean):undefined)):(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
   const spread=((done||useSaved)?(snapshot?.spreadPick??snapshot?.spreadLean??(historicalGame?(savedPrediction.spreadPick??savedPrediction.spreadLean):undefined)):(snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
   const total=((done||useSaved)?(snapshot?.totalPick??snapshot?.totalLean??(historicalGame?(savedPrediction.totalPick??savedPrediction.totalLean):undefined)):(snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
-  const candidates = [
+  // Preliminary card direction must be ranked from the three live market analyses,
+  // not from potentially stale/ML-only fields in the saved draft record.
+  // Official and completed-game paths continue to use the immutable frozen snapshot below.
+  const candidates = (usePreliminary && !done && !useSaved ? [
+   ...(bestMoneylineCandidate ? [{market:'不讓分', key:'moneyline' as const, label:bestMoneylineCandidate.teamSide==='home'?game.home.displayName:game.away.displayName, pick:{side:(bestMoneylineCandidate.teamSide==='home'?game.home.displayName:game.away.displayName)+' 勝',teamSide:bestMoneylineCandidate.teamSide,line:0,probability:bestMoneylineCandidate.probability,ev:bestMoneylineCandidate.ev,price:bestMoneylineCandidate.price}}] : []),
+   ...(bestSpreadCandidate ? [{market:'讓分', key:'spread' as const, label:(bestSpreadCandidate.isHome?game.home.abbreviation:game.away.abbreviation)+' '+(bestSpreadCandidate.point!>0?'+':'')+bestSpreadCandidate.point, pick:{side:(bestSpreadCandidate.isHome?game.home.abbreviation:game.away.abbreviation),teamSide:bestSpreadCandidate.isHome?'home' as const:'away' as const,line:bestSpreadCandidate.point!,probability:bestSpreadCandidate.probability,ev:bestSpreadCandidate.ev,price:bestSpreadCandidate.price}}] : []),
+   ...(bestTotalCandidate ? [{market:'大小分', key:'totals' as const, label:(bestTotalCandidate.isOver?'大 ':'小 ')+bestTotalCandidate.point, pick:{side:bestTotalCandidate.isOver?'over':'under',line:bestTotalCandidate.point!,probability:bestTotalCandidate.probability,ev:bestTotalCandidate.ev,price:bestTotalCandidate.price}}] : [])
+  ] : [
    ...(moneyline ? [{market:'不讓分', key:'moneyline' as const, label:moneyline.side, pick:moneyline}] : []),
    ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
    ...(total ? [{market:'大小分', key:'totals' as const, label:(/over|大/i.test(total.side)?'大 ':'小 ')+total.line, pick:total}] : [])
-  ].filter(x=>typeof x.pick.probability==='number'&&Number.isFinite(x.pick.probability))
+  ]).filter(x=>typeof x.pick.probability==='number'&&Number.isFinite(x.pick.probability))
   const frozenRecommendation=(done||useSaved)&&savedPrediction
    ? getFrozenUniqueRecommendation(savedPrediction,historicalGame)
    : null
