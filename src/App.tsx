@@ -761,6 +761,8 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
  const adminSpread=(useSaved?(frozenMarkets.spreadLean??savedPrediction?.spreadLean??openingMarkets.spreadLean??frozenMarkets.spreadPick??savedPrediction?.spreadPick??openingMarkets.spreadPick):bestSpreadCandidate?{side:bestSpreadCandidate.isHome?game.home.displayName:game.away.displayName,teamSide:bestSpreadCandidate.isHome?'home' as const:'away' as const,line:bestSpreadCandidate.point,probability:bestSpreadCandidate.probability,ev:bestSpreadCandidate.ev,price:bestSpreadCandidate.price}:savedPrediction?.spreadLean) as NonNullable<PredictionRecord['spreadPick']>|undefined
  const adminTotal=(useSaved?(frozenMarkets.totalLean??savedPrediction?.totalLean??openingMarkets.totalLean??frozenMarkets.totalPick??savedPrediction?.totalPick??openingMarkets.totalPick):bestTotalCandidate?{side:bestTotalCandidate.isOver?'over':'under',line:bestTotalCandidate.point,probability:bestTotalCandidate.probability,ev:bestTotalCandidate.ev,price:bestTotalCandidate.price}:savedPrediction?.totalLean) as NonNullable<PredictionRecord['totalPick']>|undefined
  const adminGrade=(market:'moneyline'|'spread'|'totals',pick:{side:string;teamSide?:'home'|'away';line:number;result?:string}|undefined)=>{
+  const storedSettlement=(savedPrediction as PredictionRecord & {settlement?:{markets?:Record<string,{result?:string}>}}).settlement?.markets?.[market]?.result
+  if(done&&savedPrediction?.stage==='official'&&storedSettlement)return storedSettlement
   if(!pick||!done||!hasScore||savedPrediction?.stage!=='official')return pick?.result
   const h=Number(game.home.score),a=Number(game.away.score)
   if(!Number.isFinite(h)||!Number.isFinite(a))return pick.result
