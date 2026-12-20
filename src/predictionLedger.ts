@@ -1,4 +1,4 @@
-import { loadDataset } from './lib/memberData'
+import { loadDataset, loadPredictionLedger } from './lib/memberData'
 
 export type GameLevelQualityGate = {
   threshold: number
@@ -43,10 +43,12 @@ export type PredictionRecord = {
   adminRationale?: {generatedAt:string;method:string;winner:{pick:string;summary:string;factors:string[];risks:string[]};spread:{summary:string;factors:string[]};total:{summary:string;factors:string[]};modelReference:Record<string,unknown>}
 }
 
-export async function getPredictionRecords(): Promise<PredictionRecord[]> {
-  const payload = await loadDataset<{ records: PredictionRecord[] }>('prediction-ledger', 'prediction-ledger.json')
+export async function getPredictionRecords(gameDate?: string): Promise<PredictionRecord[]> {
+  const payload = gameDate
+    ? await loadPredictionLedger<{ records: PredictionRecord[] }>(gameDate)
+    : await loadDataset<{ records: PredictionRecord[] }>('prediction-ledger', 'prediction-ledger.json')
   if (!payload) throw new Error('Prediction ledger is unavailable')
-  if (!payload || !Array.isArray(payload.records)) throw new Error('Prediction ledger response is invalid')
+  if (!Array.isArray(payload.records)) throw new Error('Prediction ledger response is invalid')
   return payload.records.filter((x:PredictionRecord)=>x && typeof x.gameId==='string')
 }
 
