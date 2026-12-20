@@ -476,16 +476,18 @@ const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamM
  const settlementLabel=(result?:string)=>result==='win'?'過關':result==='loss'?'未過':result==='push'?'走水':'尚未結算'
  const settlementClass=(result?:string)=>result==='win'?'pick-correct':result==='loss'?'pick-wrong':''
  const teamNameMatches=(sourceName:string,team:Game['home'])=>{
-  const normalize=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,'')
+  const normalize=(value:string)=>value.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g,'')
   const source=normalize(sourceName)
   const aliases=[team.name,team.displayName,team.abbreviation,team.displayName.split(' ').slice(-1)[0]]
-    .map(normalize).filter(value=>value.length>=2)
-  return aliases.some(alias=>source===alias||source.includes(alias)||alias.includes(source))
+    .map(value=>normalize(value||'')).filter(value=>value.length>=2)
+  return aliases.some(alias=>source===alias)
  }
- // Card recommendations only use the Taiwan Sports Lottery market feed, never international odds.
- const lotteryGame=odds?.source?.toLowerCase().includes('taiwan sports lottery')
-  ? odds.games.find(x=>String(x.id)===String(game.id))??odds.games.find(x=>teamNameMatches(x.home_team,game.home)&&teamNameMatches(x.away_team,game.away)&&Number.isFinite(Date.parse(x.commence_time))&&Math.abs(Date.parse(x.commence_time)-Date.parse(game.date))<60_000)
-  : undefined
+ // Odds-feed IDs are not ESPN game IDs. Match the exact home/away pair and kickoff,
+ // and refuse ambiguous/fuzzy matches so one game's prices cannot leak into another card.
+ const lotteryCandidates=odds?.source?.toLowerCase().includes('taiwan sports lottery')
+  ? odds.games.filter(x=>teamNameMatches(x.home_team,game.home)&&teamNameMatches(x.away_team,game.away)&&Number.isFinite(Date.parse(x.commence_time))&&Math.abs(Date.parse(x.commence_time)-Date.parse(game.date))<12*60*60*1000)
+  : []
+ const lotteryGame=lotteryCandidates.length===1?lotteryCandidates[0]:undefined
  const lotteryBooks=lotteryGame?.bookmakers??[]
  const cardSpread=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='spreads').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,point:o.point,price:o.price}))))
  const cardTotals=lotteryBooks.flatMap(b=>b.markets.filter(m=>m.key==='totals').flatMap(m=>m.outcomes.map(o=>({book:b.title,name:o.name,point:o.point,price:o.price}))))
