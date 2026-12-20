@@ -434,7 +434,7 @@ function App() {
   const moveDate = (delta: number) => { if (delta > 0 && membershipActive && !isAdmin && date >= addTaiwanDays(taiwanDate(), 1)) return; const d = new Date(date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6,8)+'T12:00:00+08:00'); d.setDate(d.getDate()+delta); setDate(taiwanDate(d)) }
   const active = games.find(g => g.id === selected)
   const canSeeAll = membershipActive || isAdmin
-  const canSeeFullMarketsForGame = (game:Game) => { const releaseDate=addTaiwanDays(taiwanDate(new Date(game.date)),-1); const today=taiwanDate(); return isAdmin || (membershipActive && (releaseDate < today || (releaseDate === today && taiwanClock >= '21:00'))) }
+  const canSeeFullMarketsForGame = (game:Game) => { const releaseDate=addTaiwanDays(taiwanDate(new Date(game.date)),-1); const today=taiwanDate(); const archived=displayPredictionRecords.find(record=>record.gameId===game.id); const hasOfficialFreeze=archived?.stage==='official'&&!!archived.finalSnapshot&&Object.keys(archived.finalSnapshot).length>0; return isAdmin || (membershipActive && (hasOfficialFreeze || releaseDate < today || (releaseDate === today && taiwanClock >= '21:00'))) }
   const latestMemberDate = addTaiwanDays(taiwanDate(), 1)
    const hasPublishedAnalysis = (p:PredictionRecord|undefined) => !!p && (p.analysisStatus === 'preliminary' || p.analysisStatus === 'final' || p.stage === 'official')
    const anyPublishedForDate = games.some(g => hasPublishedAnalysis(displayPredictionRecords.find(p => p.gameId === g.id)))
@@ -716,7 +716,12 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
    ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
    ...(total ? [{market:'大小分', key:'totals' as const, label:(/over|大/i.test(total.side)?'大 ':'小 ')+total.line, pick:total}] : [])
   ].filter(x=>typeof x.pick.probability==='number'&&Number.isFinite(x.pick.probability))
-  const selected=candidates.sort((a,b)=>(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity)||(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity))[0]
+  const archivedUnique=(done||useSaved)?snapshot?.uniqueRecommendation as {market?:'moneyline'|'spread'|'totals';pick?:NonNullable<PredictionRecord['moneylinePick']>|NonNullable<PredictionRecord['spreadPick']>|NonNullable<PredictionRecord['totalPick']>}|undefined:undefined
+  const archivedMarket=archivedUnique?.market
+  const archivedPick=archivedUnique?.pick
+  const selected=archivedPick&&(['moneyline','spread','totals'] as const).includes(archivedMarket as 'moneyline'|'spread'|'totals')
+   ? {market:archivedMarket==='moneyline'?'不讓分':archivedMarket==='spread'?'讓分':'大小分',key:archivedMarket as 'moneyline'|'spread'|'totals',label:archivedMarket==='spread'?archivedPick.side+' '+(archivedPick.line>0?'+':'')+archivedPick.line:archivedMarket==='totals'?((/over|大/i.test(archivedPick.side)?'大 ':'小 ')+archivedPick.line):archivedPick.side,pick:archivedPick}
+   : (done||useSaved)?undefined:candidates.sort((a,b)=>(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity)||(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity))[0]
   if(!selected)return undefined
   const basicEdge=(selected.pick.probability??0)>=0.54&&(selected.pick.ev??-Infinity)>=0.025
   const marketReady=selected.key==='moneyline'
