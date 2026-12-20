@@ -396,7 +396,24 @@ const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamM
  const hasScore=game.home.score!==undefined&&game.away.score!==undefined&&game.home.score!==''&&game.away.score!==''
  const live=!done&&hasScore
  // The V2.5 model calculation is unchanged; reuse its result while all input references stay stable.
- const report=useMemo(()=>analyzeMatch(game,teamForm,injuryData,calibrator,teamMetrics),[game,teamForm,injuryData,calibrator,teamMetrics])
+ const report=useMemo(()=>{
+  const calculated=analyzeMatch(game,teamForm,injuryData,calibrator,teamMetrics)
+  if(savedPrediction?.stage!=='official')return calculated
+  const snapshot=(savedPrediction.finalSnapshot??{}) as Record<string,unknown>
+  const frozenUsable=snapshot.analysisDataVerified===true&&
+   Number.isFinite(savedPrediction.projectedMargin)&&Number.isFinite(savedPrediction.projectedTotal)
+  return {
+   ...calculated,
+   available:calculated.available||frozenUsable,
+   reason:frozenUsable?undefined:calculated.reason,
+   confidence:['低','中','高'].includes(String(snapshot.confidence))?snapshot.confidence as '低'|'中'|'高':calculated.confidence,
+   injuryRisk:['待確認','偏高','中等','低'].includes(String(snapshot.injuryRisk))?snapshot.injuryRisk as '待確認'|'偏高'|'中等'|'低':calculated.injuryRisk,
+   homeWin:savedPrediction.homeWin,awayWin:savedPrediction.awayWin,
+   projectedMargin:savedPrediction.projectedMargin,projectedTotal:savedPrediction.projectedTotal,
+   projectedHome:(savedPrediction.projectedTotal+savedPrediction.projectedMargin)/2,
+   projectedAway:(savedPrediction.projectedTotal-savedPrediction.projectedMargin)/2
+  }
+ },[game,teamForm,injuryData,calibrator,teamMetrics,savedPrediction])
  const repairDay=['20261119','20261120','20261121','20261122'].includes(taiwanDate(new Date(game.date)))
  const repairAbbr=(team:Game['home'])=>team.abbreviation.toUpperCase()
  const repairTeams=[repairAbbr(game.home),repairAbbr(game.away)]
@@ -551,8 +568,8 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
  // Do not turn the better of two weak sides into a formal recommendation.
  const qualifies=(pick:{probability:number;ev:number}|undefined,marketType:'spread'|'total')=>!!pick&&pick.ev>=0.025&&pick.probability>=0.54&&report?.confidence!=='低'&&report?.injuryRisk!=='偏高'&&(marketType==='spread'?marketErrorCalibration?.spreadRecommendationReady===true:marketErrorCalibration?.totalsRecommendationReady===true)
  // Always show the model's strongest paired-line direction; qualification is a separate label.
- const bestSpread=useSaved?(officialSpreadPick?{isHome:officialSpreadPick.teamSide==='home',point:officialSpreadPick.line,probability:officialSpreadPick.probability??0,ev:officialSpreadPick.ev??0}:!done?bestSpreadCandidate:undefined):pendingFinalization?undefined:bestSpreadCandidate
- const bestTotal=useSaved?(officialTotalPick?{isOver:/over|大/i.test(officialTotalPick.side),point:officialTotalPick.line,probability:officialTotalPick.probability??0,ev:officialTotalPick.ev??0}:!done?bestTotalCandidate:undefined):pendingFinalization?undefined:bestTotalCandidate
+ const bestSpread=useSaved?(officialSpreadPick?{isHome:officialSpreadPick.teamSide==='home',point:officialSpreadPick.line,probability:officialSpreadPick.probability??0,ev:officialSpreadPick.ev??0}:bestSpreadCandidate):pendingFinalization?undefined:bestSpreadCandidate
+ const bestTotal=useSaved?(officialTotalPick?{isOver:/over|大/i.test(officialTotalPick.side),point:officialTotalPick.line,probability:officialTotalPick.probability??0,ev:officialTotalPick.ev??0}:bestTotalCandidate):pendingFinalization?undefined:bestTotalCandidate
  const spreadQualified=useSaved&&!!officialSpreadPick?true:qualifies(bestSpread,'spread')
  const totalQualified=useSaved&&!!officialTotalPick?true:qualifies(bestTotal,'total')
  const confidenceLabel=(pick:{probability:number;ev:number}|undefined,qualified:boolean,marketType:'spread'|'total')=>{if(!pick)return '';const strong=pick.ev>=0.08&&pick.probability>=0.60&&report?.confidence==='高'&&report.injuryRisk==='低';const prefix=useSaved?'賽前封存推薦':usePreliminary?'初步推薦':'推薦方向';const risks:string[]=[];if(pick.ev<0.025)risks.push('期望值偏低');if(pick.probability<0.54)risks.push('模型機率偏低');if(report?.confidence==='低')risks.push('信心偏低');if(report?.injuryRisk==='偏高')risks.push('傷兵風險偏高');if(report?.injuryRisk==='待確認')risks.push('傷兵狀態待確認');const calibrated=marketType==='spread'?marketErrorCalibration?.spreadValidated===true:marketErrorCalibration?.totalsValidated===true;const ready=marketType==='spread'?marketErrorCalibration?.spreadRecommendationReady===true:marketErrorCalibration?.totalsRecommendationReady===true;if(!useSaved&&!calibrated)risks.push('機率尚未通過跨季校準');if(!useSaved&&!ready)risks.push('市場樣本／ROI 未達正式推薦門檻');if(!qualified&&!risks.length)risks.push('優勢有限');return prefix+'｜'+(strong?'較強訊號':'一般訊號')+(risks.length?'（'+risks.join('、')+'）':'')}
