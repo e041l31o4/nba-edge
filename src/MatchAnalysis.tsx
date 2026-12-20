@@ -55,8 +55,8 @@ export default function MatchAnalysis({game,odds,oddsHistory,teamForm,injuryData
   // missing market directions without changing the frozen member pick.
   available:calculatedReport.available||frozenAnalysisUsable,
   reason:frozenAnalysisUsable?undefined:calculatedReport.reason,
-  confidence:typeof frozenAnalysisSnapshot.confidence==='string'?frozenAnalysisSnapshot.confidence:calculatedReport.confidence,
-  injuryRisk:typeof frozenAnalysisSnapshot.injuryRisk==='string'?frozenAnalysisSnapshot.injuryRisk:calculatedReport.injuryRisk,
+  confidence:['低','中','高'].includes(String(frozenAnalysisSnapshot.confidence))?frozenAnalysisSnapshot.confidence as '低'|'中'|'高':calculatedReport.confidence,
+  injuryRisk:['待確認','偏高','中等','低'].includes(String(frozenAnalysisSnapshot.injuryRisk))?frozenAnalysisSnapshot.injuryRisk as '待確認'|'偏高'|'中等'|'低':calculatedReport.injuryRisk,
   homeWin:savedPrediction!.homeWin,awayWin:savedPrediction!.awayWin,
   projectedMargin:savedPrediction!.projectedMargin,projectedTotal:savedPrediction!.projectedTotal,
   projectedHome:(savedPrediction!.projectedTotal+savedPrediction!.projectedMargin)/2,
