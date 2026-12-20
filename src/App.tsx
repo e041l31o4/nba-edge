@@ -499,7 +499,7 @@ const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamM
 const moneylineGroups=new Map<string,typeof cardMoneyline>()
 cardMoneyline.filter(x=>Number.isFinite(x.price)&&x.price>1).forEach(x=>{const list=moneylineGroups.get(x.book)??[];list.push(x);moneylineGroups.set(x.book,list)})
 const moneylinePicks=report.available?[...moneylineGroups.values()].flatMap(pair=>{const home=pair.find(x=>matchesTeam(x.name,game.home));const away=pair.find(x=>matchesTeam(x.name,game.away));if(!home||!away)return [];return [home,away].map(x=>{const isHome=x===home;const probability=isHome?report.homeWin:report.awayWin;return {...x,teamSide:isHome?'home' as const:'away' as const,probability,ev:decimalExpectedValue(probability,x.price)}})}):[]
-const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.probability-a.probability||b.ev-a.ev)[0]
+const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.ev-a.ev||b.probability-a.probability)[0]
  const spreadGroups=new Map<string,typeof cardSpread>()
  cardSpread.filter(x=>typeof x.point==='number'&&Number.isFinite(x.price)&&x.price>1).forEach(x=>{
   const key=String(x.book)+'|'+String(Math.abs(x.point!))
@@ -545,9 +545,9 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
     })
    })
   : []
- // Match the official ledger: choose the highest-probability side first; EV remains a separate qualification gate.
- const bestSpreadCandidate=spreadPicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.probability-a.probability||b.ev-a.ev)[0]
- const bestTotalCandidate=totalPicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.probability-a.probability||b.ev-a.ev)[0]
+ // Rank each market's available directions by expected value first; probability breaks ties.
+ const bestSpreadCandidate=spreadPicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.ev-a.ev||b.probability-a.probability)[0]
+ const bestTotalCandidate=totalPicks.filter(x=>Number.isFinite(x.ev)&&Number.isFinite(x.probability)).sort((a,b)=>b.ev-a.ev||b.probability-a.probability)[0]
  // Do not turn the better of two weak sides into a formal recommendation.
  const qualifies=(pick:{probability:number;ev:number}|undefined,marketType:'spread'|'total')=>!!pick&&pick.ev>=0.025&&pick.probability>=0.54&&report?.confidence!=='低'&&report?.injuryRisk!=='偏高'&&(marketType==='spread'?marketErrorCalibration?.spreadRecommendationReady===true:marketErrorCalibration?.totalsRecommendationReady===true)
  // Always show the model's strongest paired-line direction; qualification is a separate label.
@@ -558,9 +558,8 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
  const confidenceLabel=(pick:{probability:number;ev:number}|undefined,qualified:boolean,marketType:'spread'|'total')=>{if(!pick)return '';const strong=pick.ev>=0.08&&pick.probability>=0.60&&report?.confidence==='高'&&report.injuryRisk==='低';const prefix=useSaved?'賽前封存推薦':usePreliminary?'初步推薦':'推薦方向';const risks:string[]=[];if(pick.ev<0.025)risks.push('期望值偏低');if(pick.probability<0.54)risks.push('模型機率偏低');if(report?.confidence==='低')risks.push('信心偏低');if(report?.injuryRisk==='偏高')risks.push('傷兵風險偏高');if(report?.injuryRisk==='待確認')risks.push('傷兵狀態待確認');const calibrated=marketType==='spread'?marketErrorCalibration?.spreadValidated===true:marketErrorCalibration?.totalsValidated===true;const ready=marketType==='spread'?marketErrorCalibration?.spreadRecommendationReady===true:marketErrorCalibration?.totalsRecommendationReady===true;if(!useSaved&&!calibrated)risks.push('機率尚未通過跨季校準');if(!useSaved&&!ready)risks.push('市場樣本／ROI 未達正式推薦門檻');if(!qualified&&!risks.length)risks.push('優勢有限');return prefix+'｜'+(strong?'較強訊號':'一般訊號')+(risks.length?'（'+risks.join('、')+'）':'')}
  const spreadLabel=bestSpread?(bestSpread.isHome?game.home.abbreviation:game.away.abbreviation)+' '+(bestSpread.point!>0?'+':'')+bestSpread.point:''
  const totalLabel=bestTotal?(bestTotal.isOver?'大':'小')+' '+bestTotal.point:''
- // Always show the strongest of the three independent market directions.
- // Highest confidence is a directional ranking, not a claim of positive EV;
- // qualification for formal betting value is displayed separately.
+ // Compare the strongest available direction from all three markets by EV first.
+ // Probability is only a tie-breaker; formal recommendation gates remain separate.
  const singleRecommendation = (() => {
   if (!savedPrediction || (!useSaved && !usePreliminary && !done)) return undefined
   // A completed-game unique recommendation must come only from the immutable
@@ -601,7 +600,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   const archivedPick=frozenRecommendation?.pick
   const selected=archivedPick&&archivedMarket
    ? {market:archivedMarket==='moneyline'?'不讓分':archivedMarket==='spread'?'讓分':'大小分',key:archivedMarket,label:archivedMarket==='spread'?archivedPick.side+' '+(archivedPick.line>0?'+':'')+archivedPick.line:archivedMarket==='totals'?((/over|大/i.test(archivedPick.side)?'大 ':'小 ')+archivedPick.line):archivedPick.side,pick:archivedPick}
-   : (done||useSaved)?undefined:candidates.sort((a,b)=>(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity)||(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity))[0]
+   : (done||useSaved)?undefined:candidates.sort((a,b)=>(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity)||(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity))[0]
   if(!selected)return undefined
   const basicEdge=(selected.pick.probability??0)>=0.54&&(selected.pick.ev??-Infinity)>=0.025
   const marketReady=selected.key==='moneyline'
