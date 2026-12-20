@@ -316,7 +316,11 @@ function App() {
     }
     void refreshAccess()
     if (!supabase) return () => { alive = false }
-    const { data: authListener } = supabase.auth.onAuthStateChange(() => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      // getSession() above already performs the initial access check.
+      // Supabase emits INITIAL_SESSION on subscription; ignore it to avoid
+      // running the same profile + membership queries twice at startup.
+      if (event === 'INITIAL_SESSION') return
       window.setTimeout(() => { if (alive) void refreshAccess() }, 0)
     })
     return () => { alive = false; authListener.subscription.unsubscribe() }
@@ -358,7 +362,13 @@ function App() {
     })
     return () => { alive = false }
   }, [date, publicGameIds.join('|'), publicGameKey, accessReady, membershipActive, isAdmin])
-  useEffect(() => { void load() }, [date, membershipActive])
+  useEffect(() => {
+    // Wait until auth/entitlement has been resolved before starting private data reads.
+    // This prevents the guest-first render and member render from launching duplicate
+    // full dataset requests during the same page startup.
+    if (!accessReady) return
+    void load()
+  }, [date, membershipActive, isAdmin, accessReady])
   // Keep an already-open page in sync with the server's five-minute odds refresh; silent refresh avoids clearing visible cards.
   useEffect(() => {
     const timer = window.setInterval(() => { void load(true) }, 5 * 60 * 1000)
@@ -389,6 +399,11 @@ function App() {
   }, [date])
   useEffect(() => {
     let active = true
+    if (!accessReady || (!membershipActive && !isAdmin)) {
+      setPredictionRecords([])
+      setLedgerStatus('ready')
+      return () => { active = false }
+    }
     setLedgerStatus('loading')
     const refreshLedger = () => {
       void getPredictionRecords().then(records => {
@@ -404,7 +419,7 @@ function App() {
     // automatically so the final daily report appears without a manual reload.
     const timer = window.setInterval(refreshLedger, 5 * 60 * 1000)
     return () => { active = false; window.clearInterval(timer) }
-  }, [date, membershipActive])
+  }, [date, membershipActive, isAdmin, accessReady])
   const displayPredictionRecords = useMemo(()=>applyRequestedMarketRepairs(games,predictionRecords),[games,predictionRecords])
   // Historical/member summaries are independent of the live clock and scoreboard ticks.
   // Keep their calculations stable until the underlying archived records or game results change.
