@@ -64,35 +64,71 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
       setMaintenanceReady(true)
     }
     void loadSiteSettings()
-    const timer = window.setInterval(() => { void loadSiteSettings() }, 10000)
+    // Maintenance status is administrative metadata, not a live scoreboard feed.
+    // A 60-second refresh avoids constant background reads on every member device.
+    const timer = window.setInterval(() => { void loadSiteSettings() }, 60000)
     return () => { alive = false; window.clearInterval(timer) }
   }, [])
 
   const refresh = useCallback(async (current: Session | null) => {
-    if (!supabase || !current) { setProfile(null); setActive(false); setReady(true); return }
-    const [{ data: p, error: pe }, { data: membership, error: me }, { data: pl, error: ple }, { data: ord, error: oe }] = await Promise.all([
-      supabase.from('profiles').select('role,email').eq('id', current.user.id).single(),
-      supabase.rpc('has_active_membership'),
-      supabase.from('membership_plans').select('*').order('sort_order'),
-      supabase.from('membership_orders').select('*').order('created_at', { ascending: false })
-    ])
-    if (pe || me || ple || oe) throw pe || me || ple || oe
-    const isAdmin = p?.role === 'admin'
-    let enrichedOrders = ord || []
-    if (isAdmin && ord?.length) {
-      const userIds = [...new Set(ord.map(order => order.user_id))]
-      const { data: owners, error: ownersError } = await supabase.from('profiles').select('id,email').in('id', userIds)
-      if (ownersError) throw ownersError
-      const emailById = new Map((owners || []).map(owner => [owner.id, owner.email]))
-      enrichedOrders = ord.map(order => ({ ...order, profiles: { email: emailById.get(order.user_id) || '未知帳號' } }))
+    if (!supabase || !current) {
+      setProfile(null); setActive(false); setPlans([]); setOrders([]); setReady(true)
+      return
     }
+
+    // First resolve only identity + entitlement. Active members never need the
+    // plan catalogue, payment settings, or order history to enter the NBA board.
+    const [{ data: p, error: pe }, { data: membership, error: me }] = await Promise.all([
+      supabase.from('profiles').select('role,email').eq('id', current.user.id).single(),
+      supabase.rpc('has_active_membership')
+    ])
+    if (pe || me) throw pe || me
+
+    const isAdmin = p?.role === 'admin'
+    const isActive = Boolean(membership) || isAdmin
     setProfile(p)
-    setActive(Boolean(membership) || isAdmin)
-    setPlans(isAdmin ? (pl || []) : (pl || []).filter(plan => plan.active))
-    setOrders(enrichedOrders)
-    const { data: s, error: se } = await supabase.from('membership_payment_settings').select('*').eq('id', true).single()
-    if (se) throw se
-    if (s) setSettings({ bank_name:s.bank_name, bank_code:s.bank_code, account_name:s.account_name, account_number:s.account_number, payment_note:s.payment_note })
+    setActive(isActive)
+
+    // Admins need the review queue; inactive users need only their own recent
+    // applications. Keep the payload narrow and bounded instead of select('*').
+    if (!isActive || isAdmin) {
+      const planQuery = supabase.from('membership_plans')
+        .select('id,name,price_twd,duration_days,active,sort_order')
+        .order('sort_order')
+      const orderQuery = supabase.from('membership_orders')
+        .select('id,user_id,plan_name,amount_twd,duration_days,status,created_at,submitted_at,transfer_last5,transfer_note,expires_at')
+        .order('created_at', { ascending: false })
+      const scopedOrderQuery = isAdmin
+        ? orderQuery.limit(100)
+        : orderQuery.eq('user_id', current.user.id).limit(20)
+      const [{ data: pl, error: ple }, { data: ord, error: oe }, { data: s, error: se }] = await Promise.all([
+        planQuery,
+        scopedOrderQuery,
+        supabase.from('membership_payment_settings')
+          .select('bank_name,bank_code,account_name,account_number,payment_note')
+          .eq('id', true).single()
+      ])
+      if (ple || oe || se) throw ple || oe || se
+
+      let enrichedOrders = ord || []
+      if (isAdmin && ord?.length) {
+        const userIds = [...new Set(ord.map(order => order.user_id))]
+        const { data: owners, error: ownersError } = await supabase.from('profiles').select('id,email').in('id', userIds)
+        if (ownersError) throw ownersError
+        const emailById = new Map((owners || []).map(owner => [owner.id, owner.email]))
+        enrichedOrders = ord.map(order => ({ ...order, profiles: { email: emailById.get(order.user_id) || '未知帳號' } }))
+      }
+
+      setPlans(isAdmin ? (pl || []) : (pl || []).filter(plan => plan.active))
+      setOrders(enrichedOrders)
+      if (s) setSettings({
+        bank_name:s.bank_name, bank_code:s.bank_code, account_name:s.account_name,
+        account_number:s.account_number, payment_note:s.payment_note
+      })
+    } else {
+      setPlans([])
+      setOrders([])
+    }
     setReady(true)
   }, [])
 
@@ -242,11 +278,16 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     let alive = true
+    if (profile?.role !== 'admin' || !supabase) {
+      setPublicGames([])
+      setPublicGameIds([])
+      return () => { alive = false }
+    }
     setPublicGames([])
     setPublicGameIds([])
     void Promise.all([
       getScoreboard(publicDate),
-      supabase!.from('public_game_access_by_date').select('game_ids').eq('game_date', formatPublicDate(publicDate)).maybeSingle()
+      supabase.from('public_game_access_by_date').select('game_ids').eq('game_date', formatPublicDate(publicDate)).maybeSingle()
     ]).then(([gamesResult, accessResult]) => {
       if (!alive) return
       setPublicGames(gamesResult)
@@ -254,7 +295,7 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
       setPublicGameIds(Array.isArray(accessResult.data?.game_ids) ? accessResult.data.game_ids : [])
     }).catch(e => { if (alive) { setPublicGames([]); setError(e instanceof Error ? e.message : '讀取賽事失敗') } })
     return () => { alive = false }
-  }, [publicDate])
+  }, [publicDate, profile?.role])
   const togglePublicGame = (gameId: string) => {
     setPublicGameIds(current => current.includes(gameId) ? current.filter(id => id !== gameId) : current.length < 2 ? [...current, gameId] : current)
   }
