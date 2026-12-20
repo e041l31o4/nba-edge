@@ -1,4 +1,4 @@
-import type { PredictionRecord } from './predictionLedger'
+import { getFrozenUniqueRecommendation, type PredictionRecord } from './predictionLedger'
 
 export type DailyReportGame = {
   id: string
@@ -138,13 +138,7 @@ export function buildDailySettlementReport(
     addOutcome(totals, grade(totalLean, 'totals', home, away))
     for (const result of [grade(moneylineLean, 'moneyline', home, away), grade(spreadLean, 'spread', home, away), grade(totalLean, 'totals', home, away)]) addOutcome(allMarkets, result)
 
-    const candidates = [
-      { market: 'moneyline' as const, pick: lean('moneylinePick', record.moneylinePick) as (Pick & { probability?: number; ev?: number }) | null },
-      { market: 'spread' as const, pick: lean('spreadPick', record.spreadPick) as (Pick & { probability?: number; ev?: number }) | null },
-      { market: 'totals' as const, pick: lean('totalPick', record.totalPick) as (Pick & { probability?: number; ev?: number }) | null }
-    ].filter(item => !!item.pick && typeof item.pick.probability === 'number' && item.pick.probability >= 0.54 && typeof item.pick.ev === 'number' && item.pick.ev >= 0.025)
-      .sort((a,b) => (b.pick?.ev ?? -Infinity) - (a.pick?.ev ?? -Infinity) || (b.pick?.probability ?? 0) - (a.pick?.probability ?? 0))
-    const selected = candidates[0]
+    const selected = getFrozenUniqueRecommendation(record, date < new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date()).replace(/-/g,''))
     addOutcome(selectedRecommendation, selected ? grade(selected.pick, selected.market, home, away) : null)
 
     addOutcome(moneylinePicks, grade(lean('moneylinePick', record.moneylinePick), 'moneyline', home, away))
