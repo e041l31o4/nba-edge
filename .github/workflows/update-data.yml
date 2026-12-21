@@ -50,6 +50,9 @@ jobs:
       - name: Install parsers for analysis and Taiwan lottery odds
         run: pip install pypdf pdfplumber playwright
       - name: Install Chromium for public Taiwan lottery odds page
+        # Browser installation is only needed by the optional PlaySport page parser.
+        # It must never block independent ESPN final-score settlement and Supabase publishing.
+        continue-on-error: true
         run: playwright install --with-deps chromium
       - name: Fetch authorized official feed and preserve timestamped snapshots
         continue-on-error: true
