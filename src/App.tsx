@@ -680,7 +680,9 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   else if(market==='spread'&&pick.teamSide){const margin=(pick.teamSide==='home'?h-a:a-h)+pick.line;result=Math.abs(margin)<1e-9?'push':margin>0?'win':'loss'}
   else if(market==='totals'){const diff=h+a-pick.line;result=Math.abs(diff)<1e-9?'push':((/^(over|大)$/i.test(pick.side)&&diff>0)||(/^(under|小)$/i.test(pick.side)&&diff<0))?'win':'loss'}
   else result=pick.result
-  return reconstructed&&result?result+'-reconstructed':result
+  // Display reconstructed market directions with the same ordinary
+  // win/loss/push settlement indicator as the other completed games.
+  return result
  }
  const moneylineQuote=cardMoneyline.length
   ? '運彩盤：'+cardMoneyline.map(x=>x.name+' '+x.price.toFixed(2)).join('／')
@@ -696,7 +698,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   {key:'spread',label:'讓分',pick:adminSpread,result:adminGrade('spread',adminSpread),direction:adminSpread?adminSpread.side+' '+(adminSpread.line>0?'+':'')+adminSpread.line:'無方向',quote:spreadQuote},
   {key:'totals',label:'大小分',pick:adminTotal,result:adminGrade('totals',adminTotal),direction:adminTotal?((/over|大/i.test(adminTotal.side)?'大 ':'小 ')+adminTotal.line):'無方向',quote:totalQuote}
  ]
- const adminResultText=(result?:string)=>result==='reconstructed'?'重建方向（非21:00封存）':result==='win-reconstructed'?'🟢 命中 · 重建方向（非21:00封存）':result==='loss-reconstructed'?'🔴 未中 · 重建方向（非21:00封存）':result==='push-reconstructed'?'⚪ 走水 · 重建方向（非21:00封存）':result==='win'?'🟢 命中':result==='loss'?'🔴 未中':result==='push'?'⚪ 走水':done?'待核對':'待結算'
+ const adminResultText=(result?:string)=>result==='win'?'🟢 命中':result==='loss'?'🔴 未中':result==='push'?'⚪ 走水':done?'待核對':'待結算'
  return <><button className={'game-card'+(unverified?' prediction-unverified':'')} onClick={onClick}>
   <div className="game-top"><span className={done?'game-state done':live?'game-state live':'game-state'}>{done?'FINAL':live?'LIVE · '+(game.detail||'比賽進行中'):game.detail || '即將開賽'}</span><span>{done?'完賽':time+' 台灣時間'}</span></div>
   <div className="teams"><TeamLine team={game.away}/><div className="versus">{hasScore?<div className={'final-score'+(live?' live-score':'')}><b>{game.away.score}</b><small>:</small><b>{game.home.score}</b></div>:'VS'}</div><TeamLine team={game.home}/></div>
