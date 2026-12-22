@@ -135,7 +135,8 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!supabase || !Capacitor.isNativePlatform()) return
+    const client = supabase
+    if (!client || !Capacitor.isNativePlatform()) return
     let alive = true
     let appUrlListener: { remove: () => Promise<void> } | undefined
 
@@ -144,7 +145,7 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
         const callbackUrl = new URL(url)
         const code = callbackUrl.searchParams.get('code')
         if (code) {
-          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
+          const { error: exchangeError } = await client.auth.exchangeCodeForSession(code)
           if (exchangeError) throw exchangeError
           return
         }
@@ -153,7 +154,7 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
         const access_token = params.get('access_token')
         const refresh_token = params.get('refresh_token')
         if (access_token && refresh_token) {
-          const { error: sessionError } = await supabase.auth.setSession({ access_token, refresh_token })
+          const { error: sessionError } = await client.auth.setSession({ access_token, refresh_token })
           if (sessionError) throw sessionError
         }
       } catch (callbackError) {
