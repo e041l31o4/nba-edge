@@ -1,0 +1,25 @@
+{
+  "id": "/nba-edge/",
+  "name": "NBA EDGE｜專業賽事分析平台",
+  "short_name": "NBA EDGE",
+  "description": "NBA 三市場數據分析、V2.5 模型預測與賽後結算平台",
+  "lang": "zh-TW",
+  "start_url": "/nba-edge/",
+  "scope": "/nba-edge/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#080d16",
+  "theme_color": "#080d16",
+  "icons": [
+    {
+      "src": "/nba-edge/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
