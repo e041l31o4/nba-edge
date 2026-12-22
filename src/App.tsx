@@ -630,6 +630,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
    : null
   const archivedMarket=frozenRecommendation?.market
   const archivedPick=frozenRecommendation?.pick
+  const recoveredMemberRecommendation=typeof frozenRecommendation?.source==='string'&&frozenRecommendation.source.includes('last complete pre-cutoff analysis history')
   const rankedCandidates=candidates.sort((a,b)=>(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity)||(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity))
   const selected=archivedPick&&archivedMarket
    ? {market:archivedMarket==='moneyline'?'不讓分':archivedMarket==='spread'?'讓分':'大小分',key:archivedMarket,label:archivedMarket==='spread'?archivedPick.side+' '+(archivedPick.line>0?'+':'')+archivedPick.line:archivedMarket==='totals'?((/over|大/i.test(archivedPick.side)?'大 ':'小 ')+archivedPick.line):archivedPick.side,pick:archivedPick}
@@ -642,7 +643,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
     ? marketErrorCalibration?.spreadRecommendationReady===true
     : marketErrorCalibration?.totalsRecommendationReady===true
   const riskClear=report?.confidence!=='低'&&report?.injuryRisk!=='偏高'&&report?.injuryRisk!=='待確認'
-  const qualified=useSaved||(basicEdge&&marketReady&&riskClear)
+  const qualified=(useSaved&&!recoveredMemberRecommendation)||(basicEdge&&marketReady&&riskClear)
    let result=selected.pick.result
    if(done&&hasScore){
     const home=Number(game.home.score),away=Number(game.away.score)
@@ -657,7 +658,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
      }
     }
    }
-   return {...selected,result,qualified}
+   return {...selected,result,qualified,recovered:recoveredMemberRecommendation}
   })()
   const hasOfficialFreeze=!!savedPrediction?.finalSnapshot&&Object.keys(savedPrediction.finalSnapshot).length>0
  const freezeDataIncomplete=savedPrediction?.finalSnapshot?.marketDataVerified===false||savedPrediction?.finalSnapshot?.analysisDataVerified===false
@@ -715,8 +716,8 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   <div className="game-top"><span className={done?'game-state done':live?'game-state live':'game-state'}>{done?'FINAL':live?'LIVE · '+(game.detail||'比賽進行中'):game.detail || '即將開賽'}</span><span>{done?'完賽':time+' 台灣時間'}</span></div>
   <div className="teams"><TeamLine team={game.away}/><div className="versus">{hasScore?<div className={'final-score'+(live?' live-score':'')}><b>{game.away.score}</b><small>:</small><b>{game.home.score}</b></div>:'VS'}</div><TeamLine team={game.home}/></div>
   <div className={"game-prediction-summary single-pick-summary"+(done&&singleRecommendation?.result==="win"?" pick-correct":done&&singleRecommendation?.result==="loss"?" pick-wrong":done&&singleRecommendation?.result==="push"?" pick-push":"")}>
-   <div className="pick-team-cell"><small>{singleRecommendation?.qualified?'本場唯一推薦':useSaved?'21:00 封存結果':useFrozenDraftForFinal?'原始唯一推薦（賽前保存方向復原）':done?'完賽核對':usePreliminary?'初步預測方向（非正式推薦）':'初步分析'}</small><b className={done?settlementClass(singleRecommendation?.result):''}>{singleRecommendation ? singleRecommendation.label : done ? (savedPrediction?.stage==='official' ? '本場暫無合格推薦' : freezeDataIncomplete?'21:00 封存資料不完整，無法核對唯一推薦':unverified?'21:00 正式封存紀錄缺失，無法核對唯一推薦':'本場無封存合格推薦') : savedPrediction?.stage==='official' ? '本場暫無合格推薦' : usePreliminary ? '初步預測已產生｜正式推薦待封存' : ledgerStatus==='loading' ? '預測資料讀取中' : ledgerStatus==='error' ? '預測資料讀取失敗' : '初步預測尚未同步｜正式推薦待封存'}</b><strong>{singleRecommendation?.pick.probability!==undefined?(singleRecommendation.pick.probability*100).toFixed(1)+'%':'—'}</strong><em>{singleRecommendation ? singleRecommendation.market+' · EV '+(typeof singleRecommendation.pick.ev==='number'?(singleRecommendation.pick.ev*100).toFixed(1)+'%':'尚未計算')+' · '+(useFrozenDraftForFinal?'賽前保存方向復原，非21:00正式封存':singleRecommendation.qualified?'符合正式推薦條件':'三市場最高信心方向／優勢未確認')+' · '+(done?settlementLabel(singleRecommendation.result):'待結算') : savedPrediction?.stage==='official' ? '三市場均未達正式推薦門檻，不以低品質方向湊數' : usePreliminary ? '目前顯示初步預測；正式推薦於賽前封存後確認' : ledgerStatus==='loading' ? '正在讀取本場預測紀錄' : ledgerStatus==='error' ? '預測資料暫時無法讀取，請稍後重試' : '本場尚無初步預測紀錄；完成模型分析與同步後才會顯示預測方向'}</em></div>
-   <div><small>模型預測比分</small><b>{projectedAway!==undefined&&projectedHome!==undefined?projectedAway.toFixed(0)+' : '+projectedHome.toFixed(0):'—'}</b><em>{useSaved?'正式封存':pendingFinalization?'等待賽前最終確認':'模型初估'}</em></div>
+   <div className="pick-team-cell"><small>{singleRecommendation?.recovered?'原始唯一推薦（賽前封存方向復原）':singleRecommendation?.qualified?'本場唯一推薦':useSaved?'21:00 封存結果':useFrozenDraftForFinal?'原始唯一推薦（賽前保存方向復原）':done?'完賽核對':usePreliminary?'初步預測方向（非正式推薦）':'初步分析'}</small><b className={done?settlementClass(singleRecommendation?.result):''}>{singleRecommendation ? singleRecommendation.label : done ? (savedPrediction?.stage==='official' ? '本場暫無合格推薦' : freezeDataIncomplete?'21:00 封存資料不完整，無法核對唯一推薦':unverified?'21:00 正式封存紀錄缺失，無法核對唯一推薦':'本場無封存合格推薦') : savedPrediction?.stage==='official' ? '本場暫無合格推薦' : usePreliminary ? '初步預測已產生｜正式推薦待封存' : ledgerStatus==='loading' ? '預測資料讀取中' : ledgerStatus==='error' ? '預測資料讀取失敗' : '初步預測尚未同步｜正式推薦待封存'}</b><strong>{singleRecommendation?.pick.probability!==undefined?(singleRecommendation.pick.probability*100).toFixed(1)+'%':'—'}</strong><em>{singleRecommendation ? singleRecommendation.market+' · EV '+(typeof singleRecommendation.pick.ev==='number'?(singleRecommendation.pick.ev*100).toFixed(1)+'%':'尚未計算')+' · '+(singleRecommendation.recovered?'最後封存前保存方向復原；原始21:00快照缺失':useFrozenDraftForFinal?'賽前保存方向復原，非21:00正式封存':singleRecommendation.qualified?'符合正式推薦條件':'三市場最高信心方向／優勢未確認')+' · '+(done?settlementLabel(singleRecommendation.result):'待結算') : savedPrediction?.stage==='official' ? '三市場均未達正式推薦門檻，不以低品質方向湊數' : usePreliminary ? '目前顯示初步預測；正式推薦於賽前封存後確認' : ledgerStatus==='loading' ? '正在讀取本場預測紀錄' : ledgerStatus==='error' ? '預測資料暫時無法讀取，請稍後重試' : '本場尚無初步預測紀錄；完成模型分析與同步後才會顯示預測方向'}</em></div>
+   <div><small>模型預測比分</small><b>{projectedAway!==undefined&&projectedHome!==undefined?projectedAway.toFixed(0)+' : '+projectedHome.toFixed(0):'—'}</b><em>{singleRecommendation?.recovered?'賽前保存方向復原':useSaved?'正式封存':pendingFinalization?'等待賽前最終確認':'模型初估'}</em></div>
   </div>
  </button>
 
