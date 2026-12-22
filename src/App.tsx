@@ -419,7 +419,8 @@ const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamM
  const repairTeams=[repairAbbr(game.home),repairAbbr(game.away)]
  const forceWolvesGrizzlies=repairDay&&repairTeams.includes('MIN')&&repairTeams.includes('MEM')
  const forceKnicksGame=repairDay&&repairTeams.some(x=>x==='NY'||x==='NYK')
- const useSaved=!!savedPrediction&&(savedPrediction.stage==='official'||forceWolvesGrizzlies||forceKnicksGame)
+ const recoveredPreCutoffRecord=typeof savedPrediction?.settlement?.uniqueRecommendation?.source==='string'&&savedPrediction.settlement.uniqueRecommendation.source.includes('last complete pre-cutoff analysis history')
+ const useSaved=!!savedPrediction&&(savedPrediction.stage==='official'||recoveredPreCutoffRecord||forceWolvesGrizzlies||forceKnicksGame)
  const usePreliminary=!done&&!useSaved&&savedPrediction?.analysisStatus==='preliminary'
  const useFrozenDraftForFinal=done&&savedPrediction?.stage==='draft'&&savedPrediction.analysisStatus==='preliminary'
  const useStoredDirections=useSaved||useFrozenDraftForFinal
@@ -661,7 +662,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
    return {...selected,result,qualified,recovered:recoveredMemberRecommendation}
   })()
   const hasOfficialFreeze=!!savedPrediction?.finalSnapshot&&Object.keys(savedPrediction.finalSnapshot).length>0
- const freezeDataIncomplete=savedPrediction?.finalSnapshot?.marketDataVerified===false||savedPrediction?.finalSnapshot?.analysisDataVerified===false
+ const freezeDataIncomplete=savedPrediction?.finalSnapshot?.marketDataVerified===false||savedPrediction?.finalSnapshot?.analysisDataVerified===false||savedPrediction?.finalSnapshot?.recoveredFromPreCutoffHistory===true
  const unverified=done&&!useFrozenDraftForFinal&&(!useSaved||!hasOfficialFreeze||freezeDataIncomplete)&&ledgerStatus==='ready'
  const time = new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit'}).format(new Date(game.date))
  // Retain detailed internal settlement calculations while the member card shows one pick.
