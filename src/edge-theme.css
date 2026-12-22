@@ -1,42 +1,43 @@
-/* NBA EDGE — soften the arena photo and visually blend the existing matchup cards.
-   Visual-only overrides: keep the original card geometry, team alignment,
-   page structure, controls, data, predictions and application behavior intact. */
+/* NBA EDGE — bright arena background with NBA silhouette and basketball anchors.
+   Visual-only: preserve existing matchup card geometry, layout, controls and all app logic. */
 :root{color-scheme:light}
-html{background:#f7f9fc!important}
+html{background:#f4f8fc!important}
 body{
   color:#202a35;
-  background-color:#f7f9fc!important;
+  background-color:#f4f8fc!important;
   background-image:
-    linear-gradient(180deg,rgba(249,251,255,.54) 0%,rgba(249,251,255,.42) 42%,rgba(255,249,243,.54) 100%),
-    linear-gradient(90deg,rgba(30,116,190,.17) 0%,rgba(255,255,255,.08) 48%,rgba(238,130,62,.17) 100%),
-    radial-gradient(ellipse at 16% 28%,rgba(64,151,225,.20),transparent 43%),
-    radial-gradient(ellipse at 86% 32%,rgba(255,164,91,.20),transparent 42%),
-    url('https://images.unsplash.com/photo-1674327175233-51f4d1430eac?auto=format&fit=crop&fm=jpg&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&ixlib=rb-4.1.0&q=85&w=2400')!important;
-  background-position:center center!important;
-  background-size:cover!important;
+    linear-gradient(180deg,rgba(247,251,255,.24) 0%,rgba(247,251,255,.10) 48%,rgba(255,249,241,.25) 100%),
+    radial-gradient(ellipse at 14% 26%,rgba(65,153,226,.26),transparent 38%),
+    radial-gradient(ellipse at 88% 30%,rgba(255,157,83,.24),transparent 38%),
+    url("https://cdn.nba.com/logos/nba/nba-logoman-75.svg"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 420'%3E%3Cdefs%3E%3CradialGradient id='b' cx='32%25' cy='25%25'%3E%3Cstop stop-color='%23ffd58b'/%3E%3Cstop offset='.55' stop-color='%23ed8b32'/%3E%3Cstop offset='1' stop-color='%23b94d1e'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='210' cy='210' r='190' fill='url(%23b)' stroke='%237b3b20' stroke-width='9'/%3E%3Cg fill='none' stroke='%237b3b20' stroke-width='11' stroke-linecap='round'%3E%3Cpath d='M210 20 C145 105 145 315 210 400 M210 20 C275 105 275 315 210 400 M20 210 C105 145 315 145 400 210 M20 210 C105 275 315 275 400 210'/%3E%3Cpath d='M80 72 Q210 210 340 348 M340 72 Q210 210 80 348' opacity='.75'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(115deg,#eaf4ff 0%,#f8fbff 46%,#fff1e5 100%)!important;
   background-repeat:no-repeat!important;
+  background-position:center,center,center,left 5vw top 145px,right 4vw top 135px,center!important;
+  background-size:cover,cover,cover,auto 390px,clamp(210px,26vw,390px),cover!important;
   background-attachment:fixed!important;
 }
 .app-shell{background:transparent!important}
-
-/* Let the arena atmosphere show softly through the existing matchup cards.
-   No dimensions, spacing, grid or team/VS layout are changed. */
 .game-card{
-  background:linear-gradient(145deg,rgba(255,255,255,.88),rgba(255,250,245,.84))!important;
-  border-color:rgba(255,255,255,.82)!important;
-  -webkit-backdrop-filter:blur(13px) saturate(1.12);
-  backdrop-filter:blur(13px) saturate(1.12);
-  box-shadow:0 10px 28px rgba(31,55,78,.10),0 2px 8px rgba(227,119,57,.06),inset 0 1px 0 rgba(255,255,255,.96)!important;
+  background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(255,250,244,.78))!important;
+  border-color:rgba(255,255,255,.88)!important;
+  -webkit-backdrop-filter:blur(16px) saturate(1.18);
+  backdrop-filter:blur(16px) saturate(1.18);
+  box-shadow:0 12px 30px rgba(38,79,112,.11),0 3px 10px rgba(224,128,68,.07),inset 0 1px 0 rgba(255,255,255,.98)!important;
 }
 .game-card:before{
-  background:linear-gradient(90deg,rgba(48,137,205,.82),rgba(255,255,255,.8) 48%,rgba(239,137,72,.86))!important;
-  opacity:.9!important;
+  background:linear-gradient(90deg,rgba(48,137,205,.72),rgba(255,255,255,.84) 48%,rgba(239,137,72,.76))!important;
+  opacity:.92!important;
 }
 @media(max-width:768px){
-  body{background-attachment:scroll!important;background-position:center top!important}
+  body{
+    background-attachment:scroll!important;
+    background-position:center,center,center,left 2vw top 105px,right 2vw top 110px,center!important;
+    background-size:cover,cover,cover,auto 230px,180px,cover!important;
+  }
   .game-card{
-    background:linear-gradient(145deg,rgba(255,255,255,.93),rgba(255,250,245,.91))!important;
-    -webkit-backdrop-filter:blur(9px) saturate(1.08);
-    backdrop-filter:blur(9px) saturate(1.08);
+    background:linear-gradient(145deg,rgba(255,255,255,.91),rgba(255,250,245,.88))!important;
+    -webkit-backdrop-filter:blur(10px) saturate(1.1);
+    backdrop-filter:blur(10px) saturate(1.1);
   }
 }
