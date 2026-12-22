@@ -1,13 +1,20 @@
-/* SPORT EDGE — background atmosphere only.
-   Preserve the original match cards, team alignment, grids and responsive layout. */
+/* SPORT EDGE — richer background atmosphere only.
+   Original match layout, cards, team alignment, grids and responsive rules stay untouched. */
 :root{color-scheme:light}
-html{background:#f3f5f2!important}
+html{background:#f4f5f2!important}
 body{
- background:
-  radial-gradient(ellipse at 8% 8%,rgba(255,157,83,.20),transparent 27rem),
-  radial-gradient(ellipse at 92% 18%,rgba(83,157,205,.16),transparent 29rem),
-  radial-gradient(ellipse at 78% 92%,rgba(255,193,133,.13),transparent 26rem),
-  linear-gradient(135deg,#fbfaf7 0%,#f1f4f2 48%,#fff7ef 100%)!important;
  color:#202a35;
+ background-color:#f6f6f1!important;
+ background-image:
+  radial-gradient(ellipse 42rem 32rem at 4% 4%,rgba(255,151,82,.25),transparent 72%),
+  radial-gradient(ellipse 38rem 34rem at 96% 14%,rgba(75,151,207,.22),transparent 72%),
+  radial-gradient(ellipse 34rem 30rem at 78% 88%,rgba(255,190,123,.20),transparent 72%),
+  radial-gradient(ellipse 30rem 26rem at 28% 72%,rgba(105,176,177,.13),transparent 72%),
+  radial-gradient(circle at 18% 34%,transparent 0 138px,rgba(49,112,151,.075) 139px 140px,transparent 141px 248px,rgba(49,112,151,.045) 249px 250px,transparent 251px),
+  radial-gradient(circle at 88% 58%,transparent 0 170px,rgba(218,139,79,.07) 171px 172px,transparent 173px 300px,rgba(218,139,79,.045) 301px 302px,transparent 303px),
+  repeating-linear-gradient(0deg,rgba(44,79,103,.022) 0,rgba(44,79,103,.022) 1px,transparent 1px,transparent 44px),
+  repeating-linear-gradient(90deg,rgba(44,79,103,.022) 0,rgba(44,79,103,.022) 1px,transparent 1px,transparent 44px),
+  linear-gradient(135deg,#fbfaf6 0%,#f0f4f3 48%,#fff7ee 100%)!important;
+ background-attachment:fixed!important;
 }
 .app-shell{background:transparent!important}
