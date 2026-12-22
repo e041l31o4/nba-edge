@@ -160,7 +160,7 @@ export function buildDailySettlementReport(
             typeof pick.probability !== 'number' || !Number.isFinite(pick.probability)) return []
         return [{ market: item.market, pick: pick as FrozenUniqueRecommendation['pick'] }]
       })
-      candidates.sort((a,b) => (b.pick.ev ?? -Infinity) - (a.pick.ev ?? -Infinity) || b.pick.probability - a.pick.probability)
+      candidates.sort((a,b) => (b.pick.ev ?? -Infinity) - (a.pick.ev ?? -Infinity) || (b.pick.probability ?? -Infinity) - (a.pick.probability ?? -Infinity))
       selected = candidates[0] ?? null
     }
     const selectedPick = selected ? resolveDailyTeamSide(selected.pick, game.home.abbreviation, game.away.abbreviation) : null
