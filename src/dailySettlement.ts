@@ -134,7 +134,11 @@ export function buildDailySettlementReport(
     }
     if (record.stage === 'official') settledRecordCount++
     else recoveredRecordCount++
-    const frozen = (record.finalSnapshot ?? {}) as Record<string, unknown>
+    const recoveredSnapshot = recoveredDraft ? [...(record.analysisChangeHistory ?? [])].reverse().find(entry => {
+      const snapshot = entry.to as Record<string, unknown>
+      return Date.parse(entry.at) < Date.parse(game.date) && ['moneylineLean','spreadLean','totalLean'].every(key => !!snapshot[key])
+    })?.to : undefined
+    const frozen = (record.finalSnapshot ?? recoveredSnapshot ?? {}) as Record<string, unknown>
     const lean = (key: string, fallback?: unknown) => (frozen[key] ?? fallback ?? null) as Pick | null
     const moneylineLean = resolveDailyTeamSide(lean('moneylineLean', record.moneylineLean) ??
       (typeof record.homeWin === 'number' ? { teamSide: record.homeWin >= 0.5 ? 'home' as const : 'away' as const, line: 0 } : null), game.home.abbreviation, game.away.abbreviation)
