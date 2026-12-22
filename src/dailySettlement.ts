@@ -149,13 +149,17 @@ export function buildDailySettlementReport(
       ? getFrozenUniqueRecommendation(record, true)
       : null
     if (!selected && recoveredDraft) {
-      const candidates = ([
-        { market: 'moneyline' as const, pick: lean('moneylineLean', record.moneylineLean) },
-        { market: 'spread' as const, pick: lean('spreadLean', record.spreadLean ?? record.spreadPick) },
-        { market: 'totals' as const, pick: lean('totalLean', record.totalLean ?? record.totalPick) }
-      ]).filter((item): item is { market: FrozenUniqueRecommendation['market']; pick: FrozenUniqueRecommendation['pick'] } =>
-        !!item.pick && typeof item.pick.side === 'string' && typeof item.pick.line === 'number' &&
-        typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
+      const rawCandidates: Array<{ market: FrozenUniqueRecommendation['market']; pick: Pick | null }> = [
+        { market: 'moneyline', pick: lean('moneylineLean', record.moneylineLean) },
+        { market: 'spread', pick: lean('spreadLean', record.spreadLean ?? record.spreadPick) },
+        { market: 'totals', pick: lean('totalLean', record.totalLean ?? record.totalPick) }
+      ]
+      const candidates = rawCandidates.flatMap(item => {
+        const pick = item.pick
+        if (!pick || typeof pick.side !== 'string' || typeof pick.line !== 'number' ||
+            typeof pick.probability !== 'number' || !Number.isFinite(pick.probability)) return []
+        return [{ market: item.market, pick: pick as FrozenUniqueRecommendation['pick'] }]
+      })
       candidates.sort((a,b) => (b.pick.ev ?? -Infinity) - (a.pick.ev ?? -Infinity) || b.pick.probability - a.pick.probability)
       selected = candidates[0] ?? null
     }
