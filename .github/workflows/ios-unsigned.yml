@@ -1,6 +1,8 @@
 name: Build NBA EDGE iOS unsigned IPA
 
 on:
+  push:
+    branches: [feature/ios-capacitor-app]
   pull_request:
     branches: [main]
   workflow_dispatch:
