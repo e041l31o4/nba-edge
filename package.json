@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "build:ios": "tsc -b && vite build --config vite.config.ios.ts",
     "cap:sync": "cap sync ios",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:android": "tsc -b && vite build --config vite.config.ios.ts",
+    "cap:sync:android": "cap sync android"
   },
   "dependencies": {
     "@capacitor/core": "8.7.1",
@@ -17,7 +19,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "@supabase/supabase-js": "^2.81.1",
-    "@capacitor/app": "^8.0.0"
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/android": "8.7.1"
   },
   "devDependencies": {
     "@capacitor/cli": "8.7.1",
