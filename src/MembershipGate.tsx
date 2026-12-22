@@ -138,9 +138,12 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
     const client = supabase
     if (!client || !Capacitor.isNativePlatform()) return
     let alive = true
+    let handledUrl = ''
     let appUrlListener: { remove: () => Promise<void> } | undefined
 
-    void App.addListener('appUrlOpen', async ({ url }) => {
+    const handleAuthCallback = async (url: string) => {
+      if (!alive || !url || url === handledUrl) return
+      handledUrl = url
       try {
         const callbackUrl = new URL(url)
         const code = callbackUrl.searchParams.get('code')
@@ -161,9 +164,16 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
         console.error('NBA EDGE authentication callback failed:', callbackError)
         setError(callbackError instanceof Error ? callbackError.message : '登入驗證回跳失敗')
       }
-    }).then(listener => {
+    }
+
+    void App.addListener('appUrlOpen', ({ url }) => handleAuthCallback(url)).then(listener => {
       if (alive) appUrlListener = listener
       else void listener.remove()
+    })
+    void App.getLaunchUrl().then(launch => {
+      if (launch?.url) return handleAuthCallback(launch.url)
+    }).catch(launchError => {
+      console.warn('NBA EDGE launch URL unavailable:', launchError)
     })
 
     return () => {
