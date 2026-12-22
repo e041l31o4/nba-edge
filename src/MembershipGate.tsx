@@ -143,9 +143,37 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
 
     const handleAuthCallback = async (url: string) => {
       if (!alive || !url || url === handledUrl) return
+      let callbackUrl: URL
+      try {
+        callbackUrl = new URL(url)
+      } catch {
+        return
+      }
+
+      // Only accept the app's registered Supabase callback deep link.
+      // Ignore unrelated URLs delivered by the operating system.
+      if (
+        callbackUrl.protocol !== 'com.wangjin.nbaedge:' ||
+        callbackUrl.hostname !== 'auth' ||
+        callbackUrl.pathname !== '/callback'
+      ) return
+
       handledUrl = url
       try {
-        const callbackUrl = new URL(url)
+        const hashParams = new URLSearchParams(
+          callbackUrl.hash.startsWith('#') ? callbackUrl.hash.slice(1) : callbackUrl.hash
+        )
+        const callbackError =
+          callbackUrl.searchParams.get('error_description') ||
+          hashParams.get('error_description') ||
+          callbackUrl.searchParams.get('error') ||
+          hashParams.get('error')
+
+        if (callbackError) {
+          const errorCode = callbackUrl.searchParams.get('error_code') || hashParams.get('error_code')
+          throw new Error(errorCode ? callbackError + ' (' + errorCode + ')' : callbackError)
+        }
+
         const code = callbackUrl.searchParams.get('code')
         if (code) {
           const { error: exchangeError } = await client.auth.exchangeCodeForSession(code)
@@ -153,13 +181,15 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
           return
         }
 
-        const params = new URLSearchParams(callbackUrl.hash.startsWith('#') ? callbackUrl.hash.slice(1) : callbackUrl.hash)
-        const access_token = params.get('access_token')
-        const refresh_token = params.get('refresh_token')
+        const access_token = hashParams.get('access_token')
+        const refresh_token = hashParams.get('refresh_token')
         if (access_token && refresh_token) {
           const { error: sessionError } = await client.auth.setSession({ access_token, refresh_token })
           if (sessionError) throw sessionError
+          return
         }
+
+        throw new Error('驗證連結未包含登入憑證，請重新寄送驗證信或重設密碼連結。')
       } catch (callbackError) {
         console.error('NBA EDGE authentication callback failed:', callbackError)
         setError(callbackError instanceof Error ? callbackError.message : '登入驗證回跳失敗')
