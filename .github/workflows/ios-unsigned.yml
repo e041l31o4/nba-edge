@@ -114,6 +114,45 @@ jobs:
           cp -R "$APP_PATH" "Payload/App.app"
           ditto -c -k --sequesterRsrc --keepParent Payload NBA-EDGE-unsigned.ipa
 
+      - name: Verify packaged native IPA
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          import zipfile
+          from pathlib import Path
+
+          ipa = Path("NBA-EDGE-unsigned.ipa")
+          assert ipa.is_file(), "IPA archive is missing"
+          with zipfile.ZipFile(ipa) as archive:
+              names = set(archive.namelist())
+              app_prefix = "Payload/App.app/"
+              assert any(name.startswith(app_prefix) for name in names), "App bundle missing"
+              assert not any(name.endswith("/sw.js") or name.endswith("/manifest.webmanifest") for name in names), "Website PWA files found in native IPA"
+              assert app_prefix + "Info.plist" in names, "Info.plist missing"
+              info = plistlib.loads(archive.read(app_prefix + "Info.plist"))
+              assert info.get("CFBundleIdentifier") == "com.wangjin.nbaedge", "Unexpected bundle identifier"
+              assert info.get("CFBundleDisplayName") == "NBA EDGE", "Unexpected app display name"
+              schemes = [
+                  scheme
+                  for item in info.get("CFBundleURLTypes", [])
+                  for scheme in item.get("CFBundleURLSchemes", [])
+              ]
+              assert "com.wangjin.nbaedge" in schemes, "Native auth URL scheme missing"
+              assert not any(name.startswith(app_prefix + "embedded.mobileprovision") for name in names), "Unexpected provisioning profile in unsigned build"
+              assert not any(name.startswith(app_prefix + "_CodeSignature/") for name in names), "Unexpected code signature in unsigned build"
+              assert any(name.startswith(app_prefix + "Assets.car") for name in names), "Compiled app assets missing"
+              web_assets = [
+                  archive.read(name).decode("utf-8", errors="ignore")
+                  for name in names
+                  if name.startswith(app_prefix) and name.endswith(".js")
+              ]
+              bundle = "\\n".join(web_assets)
+              assert "com.wangjin.nbaedge://auth/callback" in bundle, "Supabase native callback URL missing from JS bundle"
+              assert "appUrlOpen" in bundle and "getLaunchUrl" in bundle, "Native deep-link handlers missing from JS bundle"
+          print("IPA verification passed: app identity, icon assets, native auth callback, and no website PWA files.")
+          print("Signing check passed: this artifact is intentionally unsigned and is not directly installable on iPhone.")
+          PY
+
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
