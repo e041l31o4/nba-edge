@@ -1,4 +1,4 @@
-import { getFrozenUniqueRecommendation, type PredictionRecord } from './predictionLedger'
+import { getFrozenUniqueRecommendation, type FrozenUniqueRecommendation, type PredictionRecord } from './predictionLedger'
 
 export type DailyReportGame = {
   id: string
@@ -153,10 +153,11 @@ export function buildDailySettlementReport(
         { market: 'moneyline' as const, pick: lean('moneylineLean', record.moneylineLean) },
         { market: 'spread' as const, pick: lean('spreadLean', record.spreadLean ?? record.spreadPick) },
         { market: 'totals' as const, pick: lean('totalLean', record.totalLean ?? record.totalPick) }
-      ]).filter(item => !!item.pick && typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
-      candidates.sort((a,b) => (b.pick?.ev ?? -Infinity) - (a.pick?.ev ?? -Infinity) || (b.pick?.probability ?? -Infinity) - (a.pick?.probability ?? -Infinity))
-      const best = candidates[0]
-      if (best?.pick) selected = { market: best.market, pick: best.pick as NonNullable<typeof best.pick> }
+      ]).filter((item): item is { market: FrozenUniqueRecommendation['market']; pick: FrozenUniqueRecommendation['pick'] } =>
+        !!item.pick && typeof item.pick.side === 'string' && typeof item.pick.line === 'number' &&
+        typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
+      candidates.sort((a,b) => (b.pick.ev ?? -Infinity) - (a.pick.ev ?? -Infinity) || b.pick.probability - a.pick.probability)
+      selected = candidates[0] ?? null
     }
     const selectedPick = selected ? resolveDailyTeamSide(selected.pick, game.home.abbreviation, game.away.abbreviation) : null
     addOutcome(selectedRecommendation, selected && selectedPick ? grade(selectedPick, selected.market, home, away) : null)
