@@ -27,9 +27,9 @@ The output is unsigned and is not directly installable by iOS as-is. It must be 
 
 The debug APK is signed with the Android debug key and can be installed manually on a test device after allowing installation from that source. It is for testing, not a Play Store release.
 
-## iOS authentication callback
+## Native authentication callback
 
-The native app uses the custom callback URL `com.wangjin.nbaedge://auth/callback` for Supabase email confirmation and password recovery. The iOS build workflow registers this URL scheme in the generated app's Info.plist, and the app exchanges the returned Supabase auth code or session tokens through the existing Supabase client.
+Both native platforms use the custom callback URL `com.wangjin.nbaedge://auth/callback` for Supabase email confirmation and password recovery. The iOS build workflow registers the URL scheme in the generated app's Info.plist; the Android build workflow adds the matching intent filter to AndroidManifest.xml. The app handles both warm-start and cold-start links and exchanges the returned Supabase auth code or session tokens through the existing Supabase client.
 
 Before real-device testing, add this exact URL to the Supabase project's Authentication URL Configuration > Redirect URLs:
 
