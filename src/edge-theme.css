@@ -1,20 +1,25 @@
-/* SPORT EDGE — richer background atmosphere only.
-   Original match layout, cards, team alignment, grids and responsive rules stay untouched. */
+/* NBA EDGE — Arena Spotlight (background only).
+   Keep the original match cards, left/right team layout, grids, breakpoints,
+   controls, application logic and data flow untouched. */
 :root{color-scheme:light}
-html{background:#f4f5f2!important}
+html{background:#f5f6f4!important}
 body{
- color:#202a35;
- background-color:#f6f6f1!important;
- background-image:
-  radial-gradient(ellipse 42rem 32rem at 4% 4%,rgba(255,151,82,.25),transparent 72%),
-  radial-gradient(ellipse 38rem 34rem at 96% 14%,rgba(75,151,207,.22),transparent 72%),
-  radial-gradient(ellipse 34rem 30rem at 78% 88%,rgba(255,190,123,.20),transparent 72%),
-  radial-gradient(ellipse 30rem 26rem at 28% 72%,rgba(105,176,177,.13),transparent 72%),
-  radial-gradient(circle at 18% 34%,transparent 0 138px,rgba(49,112,151,.075) 139px 140px,transparent 141px 248px,rgba(49,112,151,.045) 249px 250px,transparent 251px),
-  radial-gradient(circle at 88% 58%,transparent 0 170px,rgba(218,139,79,.07) 171px 172px,transparent 173px 300px,rgba(218,139,79,.045) 301px 302px,transparent 303px),
-  repeating-linear-gradient(0deg,rgba(44,79,103,.022) 0,rgba(44,79,103,.022) 1px,transparent 1px,transparent 44px),
-  repeating-linear-gradient(90deg,rgba(44,79,103,.022) 0,rgba(44,79,103,.022) 1px,transparent 1px,transparent 44px),
-  linear-gradient(135deg,#fbfaf6 0%,#f0f4f3 48%,#fff7ee 100%)!important;
- background-attachment:fixed!important;
+  color:#202a35;
+  background-color:#f7f7f3!important;
+  background-image:
+    radial-gradient(ellipse 34rem 25rem at 5% 7%,rgba(255,145,72,.34),transparent 72%),
+    radial-gradient(ellipse 32rem 26rem at 95% 8%,rgba(54,143,211,.31),transparent 72%),
+    radial-gradient(ellipse 42rem 25rem at 50% 105%,rgba(255,183,104,.24),transparent 72%),
+    radial-gradient(ellipse 24rem 18rem at 82% 66%,rgba(67,164,190,.18),transparent 70%),
+    radial-gradient(ellipse 24rem 18rem at 15% 76%,rgba(244,166,105,.19),transparent 70%),
+    linear-gradient(112deg,transparent 0 17%,rgba(255,255,255,.58) 17.2%,transparent 25%,transparent 70%,rgba(255,255,255,.48) 78%,transparent 86%),
+    radial-gradient(circle at 50% 43%,transparent 0 155px,rgba(44,112,157,.105) 156px 158px,transparent 159px 258px,rgba(44,112,157,.065) 259px 261px,transparent 262px),
+    radial-gradient(ellipse 49rem 20rem at 50% 48%,transparent 0 46%,rgba(222,145,83,.075) 46.2% 46.5%,transparent 46.8%),
+    repeating-conic-gradient(from 8deg at 50% 43%,rgba(255,255,255,.16) 0deg 1.2deg,transparent 1.2deg 12deg),
+    repeating-linear-gradient(0deg,rgba(42,83,111,.026) 0,rgba(42,83,111,.026) 1px,transparent 1px,transparent 42px),
+    repeating-linear-gradient(90deg,rgba(42,83,111,.026) 0,rgba(42,83,111,.026) 1px,transparent 1px,transparent 42px),
+    linear-gradient(135deg,#fffdf8 0%,#edf4f5 46%,#fff4e9 100%)!important;
+  background-attachment:fixed!important;
+  background-size:auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,cover;
 }
 .app-shell{background:transparent!important}
