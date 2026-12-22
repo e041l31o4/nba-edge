@@ -421,14 +421,16 @@ const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamM
  const forceKnicksGame=repairDay&&repairTeams.some(x=>x==='NY'||x==='NYK')
  const useSaved=!!savedPrediction&&(savedPrediction.stage==='official'||forceWolvesGrizzlies||forceKnicksGame)
  const usePreliminary=!done&&!useSaved&&savedPrediction?.analysisStatus==='preliminary'
+ const useFrozenDraftForFinal=done&&savedPrediction?.stage==='draft'&&savedPrediction.analysisStatus==='preliminary'
+ const useStoredDirections=useSaved||useFrozenDraftForFinal
  const pendingFinalization=!done&&!useSaved&&!usePreliminary
  const isKnicksTeam=(team:Game['home'])=>['NY','NYK'].includes(team.abbreviation.toUpperCase())||/new york knicks/i.test(team.name+' '+team.displayName)
  // The Nov 22 POR–NY game was explicitly picked as Knicks moneyline; keep this separate from the spread pick.
  const forceKnicksMoneyline=forceKnicksGame&&repairTeams.includes('POR')&&repairTeams.some(x=>x==='NY'||x==='NYK')
- const homeWin=forceKnicksMoneyline?(isKnicksTeam(game.home)?0.643:0.357):useSaved?savedPrediction.homeWin:report.available?report.homeWin:undefined
- const awayWin=forceKnicksMoneyline?(isKnicksTeam(game.away)?0.643:0.357):useSaved?savedPrediction.awayWin:report.available?report.awayWin:undefined
- const projectedTotal=useSaved?savedPrediction.projectedTotal:report.available?report.projectedTotal:undefined
- const projectedMargin=useSaved?savedPrediction.projectedMargin:report.available?report.projectedMargin:undefined
+ const homeWin=forceKnicksMoneyline?(isKnicksTeam(game.home)?0.643:0.357):useStoredDirections?savedPrediction.homeWin:report.available?report.homeWin:undefined
+ const awayWin=forceKnicksMoneyline?(isKnicksTeam(game.away)?0.643:0.357):useStoredDirections?savedPrediction.awayWin:report.available?report.awayWin:undefined
+ const projectedTotal=useStoredDirections?savedPrediction.projectedTotal:report.available?report.projectedTotal:undefined
+ const projectedMargin=useStoredDirections?savedPrediction.projectedMargin:report.available?report.projectedMargin:undefined
  const projectedHome=projectedTotal!==undefined&&projectedMargin!==undefined?(projectedTotal+projectedMargin)/2:undefined
  const projectedAway=projectedTotal!==undefined&&projectedMargin!==undefined?(projectedTotal-projectedMargin)/2:undefined
  const hasPrediction=homeWin!==undefined
@@ -570,8 +572,10 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
  // Do not turn the better of two weak sides into a formal recommendation.
  const qualifies=(pick:{probability:number;ev:number}|undefined,marketType:'spread'|'total')=>!!pick&&pick.ev>=0.025&&pick.probability>=0.54&&report?.confidence!=='低'&&report?.injuryRisk!=='偏高'&&(marketType==='spread'?marketErrorCalibration?.spreadRecommendationReady===true:marketErrorCalibration?.totalsRecommendationReady===true)
  // Always show the model's strongest paired-line direction; qualification is a separate label.
- const bestSpread=useSaved?(officialSpreadPick?{isHome:officialSpreadPick.teamSide==='home',point:officialSpreadPick.line,probability:officialSpreadPick.probability??0,ev:officialSpreadPick.ev??0}:bestSpreadCandidate):pendingFinalization?undefined:bestSpreadCandidate
- const bestTotal=useSaved?(officialTotalPick?{isOver:/over|大/i.test(officialTotalPick.side),point:officialTotalPick.line,probability:officialTotalPick.probability??0,ev:officialTotalPick.ev??0}:bestTotalCandidate):pendingFinalization?undefined:bestTotalCandidate
+ const storedSpreadPick=(savedPrediction?.spreadLean??savedPrediction?.spreadPick??officialSpreadPick) as NonNullable<PredictionRecord['spreadPick']>|undefined
+ const storedTotalPick=(savedPrediction?.totalLean??savedPrediction?.totalPick??officialTotalPick) as NonNullable<PredictionRecord['totalPick']>|undefined
+ const bestSpread=useStoredDirections?(storedSpreadPick?{isHome:storedSpreadPick.teamSide==='home',point:storedSpreadPick.line,probability:storedSpreadPick.probability??0,ev:storedSpreadPick.ev??0}:undefined):pendingFinalization?undefined:bestSpreadCandidate
+ const bestTotal=useStoredDirections?(storedTotalPick?{isOver:/over|大/i.test(storedTotalPick.side),point:storedTotalPick.line,probability:storedTotalPick.probability??0,ev:storedTotalPick.ev??0}:undefined):pendingFinalization?undefined:bestTotalCandidate
  const spreadQualified=useSaved&&!!officialSpreadPick?true:qualifies(bestSpread,'spread')
  const totalQualified=useSaved&&!!officialTotalPick?true:qualifies(bestTotal,'total')
  const confidenceLabel=(pick:{probability:number;ev:number}|undefined,qualified:boolean,marketType:'spread'|'total')=>{if(!pick)return '';const strong=pick.ev>=0.08&&pick.probability>=0.60&&report?.confidence==='高'&&report.injuryRisk==='低';const prefix=useSaved?'賽前封存推薦':usePreliminary?'初步推薦':'推薦方向';const risks:string[]=[];if(pick.ev<0.025)risks.push('期望值偏低');if(pick.probability<0.54)risks.push('模型機率偏低');if(report?.confidence==='低')risks.push('信心偏低');if(report?.injuryRisk==='偏高')risks.push('傷兵風險偏高');if(report?.injuryRisk==='待確認')risks.push('傷兵狀態待確認');const calibrated=marketType==='spread'?marketErrorCalibration?.spreadValidated===true:marketErrorCalibration?.totalsValidated===true;const ready=marketType==='spread'?marketErrorCalibration?.spreadRecommendationReady===true:marketErrorCalibration?.totalsRecommendationReady===true;if(!useSaved&&!calibrated)risks.push('機率尚未通過跨季校準');if(!useSaved&&!ready)risks.push('市場樣本／ROI 未達正式推薦門檻');if(!qualified&&!risks.length)risks.push('優勢有限');return prefix+'｜'+(strong?'較強訊號':'一般訊號')+(risks.length?'（'+risks.join('、')+'）':'')}
@@ -585,6 +589,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   // 21:00 official finalSnapshot. Never substitute current fields or edit history.
   // Before the 21:00 official freeze, show the latest live draft analysis.
   // The immutable openingSnapshot is historical context, not today's current preliminary direction.
+  const recoveredDraft=useFrozenDraftForFinal
   const snapshot=(done||useSaved?savedPrediction.finalSnapshot:usePreliminary?{
    moneylineLean:savedPrediction.moneylineLean,
    moneylinePick:savedPrediction.moneylinePick,
@@ -599,10 +604,10 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   // A user-confirmed immutable member unique pick must remain visible even when
   // the wider three-market snapshot is marked unverified. Do not replace or recalculate market analysis.
   const hasFrozenUniqueRecommendation=!!savedPrediction&&!!getFrozenUniqueRecommendation(savedPrediction,historicalGame)
-  if ((done||useSaved) && (!savedPrediction||savedPrediction.stage!=='official'||!hasFrozenSnapshot||((snapshot?.marketDataVerified===false||snapshot?.analysisDataVerified===false)&&!hasFrozenUniqueRecommendation))) return undefined
-  const moneyline=((done||useSaved)?(snapshot?.moneylinePick??snapshot?.moneylineLean??(historicalGame?(savedPrediction.moneylinePick??savedPrediction.moneylineLean):undefined)):(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
-  const spread=((done||useSaved)?(snapshot?.spreadPick??snapshot?.spreadLean??(historicalGame?(savedPrediction.spreadPick??savedPrediction.spreadLean):undefined)):(snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
-  const total=((done||useSaved)?(snapshot?.totalPick??snapshot?.totalLean??(historicalGame?(savedPrediction.totalPick??savedPrediction.totalLean):undefined)):(snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
+  if ((done||useSaved) && !recoveredDraft && (!savedPrediction||savedPrediction.stage!=='official'||!hasFrozenSnapshot||((snapshot?.marketDataVerified===false||snapshot?.analysisDataVerified===false)&&!hasFrozenUniqueRecommendation))) return undefined
+  const moneyline=(recoveredDraft?(savedPrediction.moneylineLean??savedPrediction.moneylinePick):(done||useSaved)?(snapshot?.moneylinePick??snapshot?.moneylineLean??(historicalGame?(savedPrediction.moneylinePick??savedPrediction.moneylineLean):undefined)):(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
+  const spread=(recoveredDraft?(savedPrediction.spreadLean??savedPrediction.spreadPick):(done||useSaved)?(snapshot?.spreadPick??snapshot?.spreadLean??(historicalGame?(savedPrediction.spreadPick??savedPrediction.spreadLean):undefined)):(snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
+  const total=(recoveredDraft?(savedPrediction.totalLean??savedPrediction.totalPick):(done||useSaved)?(snapshot?.totalPick??snapshot?.totalLean??(historicalGame?(savedPrediction.totalPick??savedPrediction.totalLean):undefined)):(snapshot?.totalPick??savedPrediction.totalPick??snapshot?.totalLean??savedPrediction.totalLean)) as NonNullable<PredictionRecord['totalPick']>|undefined
   // Preliminary card direction must be ranked from the three live market analyses,
   // not from potentially stale/ML-only fields in the saved draft record.
   // Official and completed-game paths continue to use the immutable frozen snapshot below.
@@ -615,14 +620,15 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
    ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
    ...(total ? [{market:'大小分', key:'totals' as const, label:(/over|大/i.test(total.side)?'大 ':'小 ')+total.line, pick:total}] : [])
   ]).filter(x=>typeof x.pick.probability==='number'&&Number.isFinite(x.pick.probability))
-  const frozenRecommendation=(done||useSaved)&&savedPrediction
-   ? getFrozenUniqueRecommendation(savedPrediction,historicalGame)
+  const frozenRecommendation=(done||useSaved)&&savedPrediction?.stage==='official'
+   ? getFrozenUniqueRecommendation(savedPrediction,true)
    : null
   const archivedMarket=frozenRecommendation?.market
   const archivedPick=frozenRecommendation?.pick
+  const rankedCandidates=candidates.sort((a,b)=>(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity)||(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity))
   const selected=archivedPick&&archivedMarket
    ? {market:archivedMarket==='moneyline'?'不讓分':archivedMarket==='spread'?'讓分':'大小分',key:archivedMarket,label:archivedMarket==='spread'?archivedPick.side+' '+(archivedPick.line>0?'+':'')+archivedPick.line:archivedMarket==='totals'?((/over|大/i.test(archivedPick.side)?'大 ':'小 ')+archivedPick.line):archivedPick.side,pick:archivedPick}
-   : (done||useSaved)?undefined:candidates.sort((a,b)=>(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity)||(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity))[0]
+   : recoveredDraft?rankedCandidates[0]:(done||useSaved)?undefined:rankedCandidates[0]
   if(!selected)return undefined
   const basicEdge=(selected.pick.probability??0)>=0.54&&(selected.pick.ev??-Infinity)>=0.025
   const marketReady=selected.key==='moneyline'
@@ -650,7 +656,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   })()
   const hasOfficialFreeze=!!savedPrediction?.finalSnapshot&&Object.keys(savedPrediction.finalSnapshot).length>0
  const freezeDataIncomplete=savedPrediction?.finalSnapshot?.marketDataVerified===false||savedPrediction?.finalSnapshot?.analysisDataVerified===false
- const unverified=done&&(!useSaved||!hasOfficialFreeze||freezeDataIncomplete)&&ledgerStatus==='ready'
+ const unverified=done&&!useFrozenDraftForFinal&&(!useSaved||!hasOfficialFreeze||freezeDataIncomplete)&&ledgerStatus==='ready'
  const time = new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit'}).format(new Date(game.date))
  // Retain detailed internal settlement calculations while the member card shows one pick.
  void [pickCorrect,pickProbability,usingManualSpread,usingManualTotal,spreadSettlement,totalSettlement,sourceTotalSettlement,spreadQualified,totalQualified,confidenceLabel,spreadLabel,totalLabel]
@@ -658,21 +664,21 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
  const openingMarkets=(savedPrediction?.openingSnapshot??{}) as Record<string,unknown>
  // Show the probability-first analysis direction for all three markets.
  // Formal EV-qualified picks are identified separately in each market card.
- const adminMoneyline=(useSaved?(frozenMarkets.moneylineLean??savedPrediction?.moneylineLean??openingMarkets.moneylineLean??frozenMarkets.moneylinePick??savedPrediction?.moneylinePick??openingMarkets.moneylinePick):bestMoneylineCandidate?{side:bestMoneylineCandidate.teamSide==='home'?game.home.displayName:game.away.displayName,teamSide:bestMoneylineCandidate.teamSide,line:0,probability:bestMoneylineCandidate.probability,ev:bestMoneylineCandidate.ev,price:bestMoneylineCandidate.price}:savedPrediction?.moneylineLean) as NonNullable<PredictionRecord['moneylinePick']>|undefined
+ const adminMoneyline=(useStoredDirections?(frozenMarkets.moneylineLean??savedPrediction?.moneylineLean??openingMarkets.moneylineLean??frozenMarkets.moneylinePick??savedPrediction?.moneylinePick??openingMarkets.moneylinePick):bestMoneylineCandidate?{side:bestMoneylineCandidate.teamSide==='home'?game.home.displayName:game.away.displayName,teamSide:bestMoneylineCandidate.teamSide,line:0,probability:bestMoneylineCandidate.probability,ev:bestMoneylineCandidate.ev,price:bestMoneylineCandidate.price}:savedPrediction?.moneylineLean) as NonNullable<PredictionRecord['moneylinePick']>|undefined
  const archivedSpread=(frozenMarkets.spreadLean??savedPrediction?.spreadLean??openingMarkets.spreadLean??frozenMarkets.spreadPick??savedPrediction?.spreadPick??openingMarkets.spreadPick) as NonNullable<PredictionRecord['spreadPick']>|undefined
  const archivedTotal=(frozenMarkets.totalLean??savedPrediction?.totalLean??openingMarkets.totalLean??frozenMarkets.totalPick??savedPrediction?.totalPick??openingMarkets.totalPick) as NonNullable<PredictionRecord['totalPick']>|undefined
  const reconstructedSpread=bestSpreadCandidate?{side:bestSpreadCandidate.isHome?game.home.displayName:game.away.displayName,teamSide:bestSpreadCandidate.isHome?'home' as const:'away' as const,line:bestSpreadCandidate.point!,probability:bestSpreadCandidate.probability,ev:bestSpreadCandidate.ev,price:bestSpreadCandidate.price}:undefined
  const reconstructedTotal=bestTotalCandidate?{side:bestTotalCandidate.isOver?'over':'under',line:bestTotalCandidate.point!,probability:bestTotalCandidate.probability,ev:bestTotalCandidate.ev,price:bestTotalCandidate.price}:undefined
  // If the 21:00 snapshot omitted a market, restore its analysis direction from the frozen V2.5 projection and the matched PlaySport line. This is explicitly a reconstruction, never a new official pick or settlement.
- const adminSpread=(useSaved?(archivedSpread??reconstructedSpread):reconstructedSpread??savedPrediction?.spreadLean) as NonNullable<PredictionRecord['spreadPick']>|undefined
- const adminTotal=(useSaved?(archivedTotal??reconstructedTotal):reconstructedTotal??savedPrediction?.totalLean) as NonNullable<PredictionRecord['totalPick']>|undefined
+ const adminSpread=(useStoredDirections?(archivedSpread??savedPrediction?.spreadPick??reconstructedSpread):reconstructedSpread??savedPrediction?.spreadLean) as NonNullable<PredictionRecord['spreadPick']>|undefined
+ const adminTotal=(useStoredDirections?(archivedTotal??savedPrediction?.totalPick??reconstructedTotal):reconstructedTotal??savedPrediction?.totalLean) as NonNullable<PredictionRecord['totalPick']>|undefined
  const adminGrade=(market:'moneyline'|'spread'|'totals',pick:{side:string;teamSide?:'home'|'away';line:number;result?:string}|undefined)=>{
   const reconstructed=useSaved&&((market==='spread'&&!archivedSpread)||(market==='totals'&&!archivedTotal))&&!!pick
   const storedSettlement=(savedPrediction as (PredictionRecord & {settlement?:{markets?:Record<string,{result?:string}>}})|undefined)?.settlement?.markets?.[market]?.result
   // A reconstructed direction is not an official 21:00 pick, but once the game
   // is final its own result must still be graded against the actual score.
   if(!reconstructed&&done&&savedPrediction?.stage==='official'&&storedSettlement)return storedSettlement
-  if(!pick||!done||!hasScore||savedPrediction?.stage!=='official')return reconstructed?'reconstructed':pick?.result
+  if(!pick||!done||!hasScore||(savedPrediction?.stage!=='official'&&!useFrozenDraftForFinal))return reconstructed?'reconstructed':pick?.result
   const h=Number(game.home.score),a=Number(game.away.score)
   if(!Number.isFinite(h)||!Number.isFinite(a))return reconstructed?'reconstructed':pick.result
   let result:string|undefined
@@ -703,7 +709,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   <div className="game-top"><span className={done?'game-state done':live?'game-state live':'game-state'}>{done?'FINAL':live?'LIVE · '+(game.detail||'比賽進行中'):game.detail || '即將開賽'}</span><span>{done?'完賽':time+' 台灣時間'}</span></div>
   <div className="teams"><TeamLine team={game.away}/><div className="versus">{hasScore?<div className={'final-score'+(live?' live-score':'')}><b>{game.away.score}</b><small>:</small><b>{game.home.score}</b></div>:'VS'}</div><TeamLine team={game.home}/></div>
   <div className={"game-prediction-summary single-pick-summary"+(done&&singleRecommendation?.result==="win"?" pick-correct":done&&singleRecommendation?.result==="loss"?" pick-wrong":done&&singleRecommendation?.result==="push"?" pick-push":"")}>
-   <div className="pick-team-cell"><small>{singleRecommendation?.qualified?'本場唯一推薦':useSaved?'21:00 封存結果':done?'完賽核對':usePreliminary?'初步預測方向（非正式推薦）':'初步分析'}</small><b className={done?settlementClass(singleRecommendation?.result):''}>{singleRecommendation ? singleRecommendation.label : done ? (savedPrediction?.stage==='official' ? '本場暫無合格推薦' : freezeDataIncomplete?'21:00 封存資料不完整，無法核對唯一推薦':unverified?'21:00 正式封存紀錄缺失，無法核對唯一推薦':'本場無封存合格推薦') : savedPrediction?.stage==='official' ? '本場暫無合格推薦' : usePreliminary ? '初步預測已產生｜正式推薦待封存' : ledgerStatus==='loading' ? '預測資料讀取中' : ledgerStatus==='error' ? '預測資料讀取失敗' : '初步預測尚未同步｜正式推薦待封存'}</b><strong>{singleRecommendation?.pick.probability!==undefined?(singleRecommendation.pick.probability*100).toFixed(1)+'%':'—'}</strong><em>{singleRecommendation ? singleRecommendation.market+' · EV '+(typeof singleRecommendation.pick.ev==='number'?(singleRecommendation.pick.ev*100).toFixed(1)+'%':'尚未計算')+' · '+(singleRecommendation.qualified?'符合正式推薦條件':'三市場最高信心方向／優勢未確認')+' · '+(done?settlementLabel(singleRecommendation.result):'待結算') : savedPrediction?.stage==='official' ? '三市場均未達正式推薦門檻，不以低品質方向湊數' : usePreliminary ? '目前顯示初步預測；正式推薦於賽前封存後確認' : ledgerStatus==='loading' ? '正在讀取本場預測紀錄' : ledgerStatus==='error' ? '預測資料暫時無法讀取，請稍後重試' : '本場尚無初步預測紀錄；完成模型分析與同步後才會顯示預測方向'}</em></div>
+   <div className="pick-team-cell"><small>{singleRecommendation?.qualified?'本場唯一推薦':useSaved?'21:00 封存結果':useFrozenDraftForFinal?'原始唯一推薦（賽前保存方向復原）':done?'完賽核對':usePreliminary?'初步預測方向（非正式推薦）':'初步分析'}</small><b className={done?settlementClass(singleRecommendation?.result):''}>{singleRecommendation ? singleRecommendation.label : done ? (savedPrediction?.stage==='official' ? '本場暫無合格推薦' : freezeDataIncomplete?'21:00 封存資料不完整，無法核對唯一推薦':unverified?'21:00 正式封存紀錄缺失，無法核對唯一推薦':'本場無封存合格推薦') : savedPrediction?.stage==='official' ? '本場暫無合格推薦' : usePreliminary ? '初步預測已產生｜正式推薦待封存' : ledgerStatus==='loading' ? '預測資料讀取中' : ledgerStatus==='error' ? '預測資料讀取失敗' : '初步預測尚未同步｜正式推薦待封存'}</b><strong>{singleRecommendation?.pick.probability!==undefined?(singleRecommendation.pick.probability*100).toFixed(1)+'%':'—'}</strong><em>{singleRecommendation ? singleRecommendation.market+' · EV '+(typeof singleRecommendation.pick.ev==='number'?(singleRecommendation.pick.ev*100).toFixed(1)+'%':'尚未計算')+' · '+(useFrozenDraftForFinal?'賽前保存方向復原，非21:00正式封存':singleRecommendation.qualified?'符合正式推薦條件':'三市場最高信心方向／優勢未確認')+' · '+(done?settlementLabel(singleRecommendation.result):'待結算') : savedPrediction?.stage==='official' ? '三市場均未達正式推薦門檻，不以低品質方向湊數' : usePreliminary ? '目前顯示初步預測；正式推薦於賽前封存後確認' : ledgerStatus==='loading' ? '正在讀取本場預測紀錄' : ledgerStatus==='error' ? '預測資料暫時無法讀取，請稍後重試' : '本場尚無初步預測紀錄；完成模型分析與同步後才會顯示預測方向'}</em></div>
    <div><small>模型預測比分</small><b>{projectedAway!==undefined&&projectedHome!==undefined?projectedAway.toFixed(0)+' : '+projectedHome.toFixed(0):'—'}</b><em>{useSaved?'正式封存':pendingFinalization?'等待賽前最終確認':'模型初估'}</em></div>
   </div>
  </button>
