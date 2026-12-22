@@ -22,6 +22,7 @@ export type DailySettlementReport = {
   gameCount: number
   finalGameCount: number
   settledRecordCount: number
+  recoveredRecordCount: number
   pendingCount: number
   pendingGames: string[]
   complete: boolean
@@ -41,6 +42,9 @@ type Pick = {
   side?: string
   teamSide?: 'home' | 'away'
   line?: number
+  probability?: number
+  ev?: number
+  price?: number
 }
 
 function taiwanDateKey(value: string) {
@@ -102,7 +106,7 @@ export function buildDailySettlementReport(
   const moneyline = tally(), spread = tally(), totals = tally()
   const moneylinePicks = tally(), spreadPicks = tally(), totalPicks = tally()
   const allMarkets = tally(), selectedRecommendation = tally()
-  let settledRecordCount = 0, pendingCount = 0
+  let settledRecordCount = 0, recoveredRecordCount = 0, pendingCount = 0
   const pendingGames: string[] = []
 
   for (const game of dayGames) {
@@ -110,7 +114,9 @@ export function buildDailySettlementReport(
     // A final ESPN scoreboard is the authoritative settlement source. Do not leave
     // an official pre-game pick pending merely because the background settlement
     // worker has not yet written settledAt/actualHome/actualAway to the ledger.
-    if (!record || record.stage !== 'official') {
+    const finalScoreAvailable = game.status.toLowerCase().includes('final') && Number.isFinite(Number(game.home.score)) && Number.isFinite(Number(game.away.score))
+    const recoveredDraft = !!record && record.stage === 'draft' && record.analysisStatus === 'preliminary' && finalScoreAvailable
+    if (!record || (record.stage !== 'official' && !recoveredDraft)) {
       pendingGames.push(`${game.away.abbreviation} @ ${game.home.abbreviation}`)
       pendingCount++
       moneyline.unavailable++; spread.unavailable++; totals.unavailable++
@@ -126,7 +132,8 @@ export function buildDailySettlementReport(
       allMarkets.unavailable += 3; selectedRecommendation.unavailable++
       continue
     }
-    settledRecordCount++
+    if (record.stage === 'official') settledRecordCount++
+    else recoveredRecordCount++
     const frozen = (record.finalSnapshot ?? {}) as Record<string, unknown>
     const lean = (key: string, fallback?: unknown) => (frozen[key] ?? fallback ?? null) as Pick | null
     const moneylineLean = resolveDailyTeamSide(lean('moneylineLean', record.moneylineLean) ??
@@ -138,7 +145,19 @@ export function buildDailySettlementReport(
     addOutcome(totals, grade(totalLean, 'totals', home, away))
     for (const result of [grade(moneylineLean, 'moneyline', home, away), grade(spreadLean, 'spread', home, away), grade(totalLean, 'totals', home, away)]) addOutcome(allMarkets, result)
 
-    const selected = getFrozenUniqueRecommendation(record, date < new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date()).replace(/-/g,''))
+    let selected = record.stage === 'official'
+      ? getFrozenUniqueRecommendation(record, true)
+      : null
+    if (!selected && recoveredDraft) {
+      const candidates = ([
+        { market: 'moneyline' as const, pick: lean('moneylineLean', record.moneylineLean) },
+        { market: 'spread' as const, pick: lean('spreadLean', record.spreadLean ?? record.spreadPick) },
+        { market: 'totals' as const, pick: lean('totalLean', record.totalLean ?? record.totalPick) }
+      ]).filter(item => !!item.pick && typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
+      candidates.sort((a,b) => (b.pick?.ev ?? -Infinity) - (a.pick?.ev ?? -Infinity) || (b.pick?.probability ?? -Infinity) - (a.pick?.probability ?? -Infinity))
+      const best = candidates[0]
+      if (best?.pick) selected = { market: best.market, pick: best.pick as NonNullable<typeof best.pick> }
+    }
     const selectedPick = selected ? resolveDailyTeamSide(selected.pick, game.home.abbreviation, game.away.abbreviation) : null
     addOutcome(selectedRecommendation, selected && selectedPick ? grade(selectedPick, selected.market, home, away) : null)
 
@@ -166,7 +185,7 @@ export function buildDailySettlementReport(
   const complete = allFinal && pendingCount === 0
   return {
     date, gameCount: dayGames.length, finalGameCount: allFinal ? dayGames.length : dayGames.filter(g => g.status.toLowerCase().includes('final')).length,
-    settledRecordCount, pendingCount, pendingGames, complete,
+    settledRecordCount, recoveredRecordCount, pendingCount, pendingGames, complete,
     moneyline: finishTally(moneyline), spread: finishTally(spread), totals: finishTally(totals),
     allMarkets: finishTally(allMarkets),
     selectedRecommendation: finishTally(selectedRecommendation),
