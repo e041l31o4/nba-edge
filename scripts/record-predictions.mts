@@ -547,7 +547,8 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   if (!h || !a || !event.id) continue
   if(String(event.shortName??'').includes('@')) console.log('NBA_EDGE_HOME_AWAY_CHECK:',JSON.stringify({matchup:event.shortName,home:h.team?.abbreviation,away:a.team?.abbreviation,source:homeAwaySource}))
   const id=String(event.id), existing=byId.get(id)
-  const forcedOfficialReview=!!existing && existing.stage==='official' && !existing.settledAt && !!forceReviewDate && !!forceReviewTag && taiwanDateKey(event.date)===forceReviewDate && !(existing.revisionHistory??[]).some(item=>item.requestTag===forceReviewTag)
+  // NBA EDGE policy: once the Taiwan 21:00 freeze is reached, official snapshots are immutable. Disable post-freeze forced rewrites.
+  const forcedOfficialReview=false
   const priorOfficialSnapshot=forcedOfficialReview ? JSON.parse(JSON.stringify(existing.finalSnapshot??freezePredictionSnapshot(existing))) as Record<string,unknown> : undefined
   const status=String(event.status?.type?.name ?? event.status?.name ?? '').toLowerCase()
   const statusState=String(event.status?.type?.state ?? event.status?.state ?? '').toLowerCase()
@@ -606,6 +607,13 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
     existing.finalAt=now.toISOString();existing.lockedAt=now.toISOString();existing.finalizedAt=now.toISOString()
     console.warn('NBA_EDGE_2100_FREEZE_WITH_DATA_GAP:',JSON.stringify({gameId:id,date:event.date,marketDataVerified:oddsRefreshSucceeded,analysisDataVerified:false,freezeCutoffAt:cutoff?.at??null}))
     added++
+    continue
+  }
+  // Hard stop after the scheduled Taiwan 21:00 freeze. If the two-minute freeze window was missed,
+  // preserve the last pre-cutoff draft for clearly-labelled recovery; never keep rolling it at 07:00 or later,
+  // and never create a late substitute prediction for a game whose cutoff has passed.
+  if(isFinalReviewReached(event.date) && !isWithinFinalFreezeWindow(event.date) && (!existing || existing.stage==='draft')){
+    console.warn('NBA_EDGE_POST_2100_PREDICTION_MUTATION_REFUSED:',JSON.stringify({gameId:id,date:event.date,existingStage:existing?.stage??null,cutoff:getFinalReviewCutoffAt(event.date)?.at??null,policy:'immutable-after-Taiwan-21:00'}))
     continue
   }
   if (!canGeneratePredictions) continue
