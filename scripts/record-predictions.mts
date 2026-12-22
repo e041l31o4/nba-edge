@@ -106,7 +106,7 @@ const rows:Row[] = Array.isArray(previousPayload?.records) ? previousPayload.rec
 // Revisit unresolved official records outside the rolling 9-day capture window.
 const unresolvedHistoricalDates = [...new Set(rows
   .filter(row => !row.settledAt && Number.isFinite(new Date(row.date).getTime()))
-  .map(row => row.date.slice(0,10).replace(/-/g,'')))]
+  .map(row => String(row.date??'').slice(0,10).replace(/-/g,'')))]
   .filter(date => /^\d{8}$/.test(date) && date < twNoDash)
   .sort()
 const allDateKeys = [...new Set([...dateKeys, ...unresolvedHistoricalDates])].sort()
@@ -427,8 +427,8 @@ console.log('NBA_EDGE_2026_11_24_064249_ROLLBACK:',JSON.stringify({restoredRows:
 // User-confirmed recovery: restore the original pregame Pelicans home-underdog spread.
 let manuallyRecovered=0
 let denNopRestored=false
-console.log('DEN_NOP_LEDGER_MATCH_DIAGNOSTIC:',JSON.stringify(rows.filter(row=>row.date.startsWith('2026-11-15') && (/DEN|NOP|NO|NUGGETS|PELICANS/i.test(row.home+' '+row.away))).map(row=>({gameId:row.gameId,date:row.date,home:row.home,away:row.away,stage:row.stage,settled:!!row.settledAt}))))
-const denNop=rows.find(row=>row.date.slice(0,10)>='2026-11-14' && row.date.slice(0,10)<='2026-11-16' && /^(NO|NOP|PELICANS|NEW ORLEANS PELICANS)$/i.test(row.home.trim()) && /^(DEN|NUGGETS|DENVER NUGGETS)$/i.test(row.away.trim()))
+console.log('DEN_NOP_LEDGER_MATCH_DIAGNOSTIC:',JSON.stringify(rows.filter(row=>String(row.date??'').startsWith('2026-11-15') && (/DEN|NOP|NO|NUGGETS|PELICANS/i.test(row.home+' '+row.away))).map(row=>({gameId:row.gameId,date:row.date,home:row.home,away:row.away,stage:row.stage,settled:!!row.settledAt}))))
+const denNop=rows.find(row=>String(row.date??'').slice(0,10)>='2026-11-14' && String(row.date??'').slice(0,10)<='2026-11-16' && /^(NO|NOP|PELICANS|NEW ORLEANS PELICANS)$/i.test(String(row.home??'').trim()) && /^(DEN|NUGGETS|DENVER NUGGETS)$/i.test(String(row.away??'').trim()))
 if(denNop && (denNop.spreadPick?.side!=='Pelicans' || denNop.spreadPick?.teamSide!=='home' || denNop.spreadPick?.line!==12.5)){
   const margin=Number(denNop.actualHome)-Number(denNop.actualAway)+12.5
   const result=denNop.settledAt && Number.isFinite(denNop.actualHome) && Number.isFinite(denNop.actualAway)
@@ -445,7 +445,7 @@ if(denNop && (denNop.spreadPick?.side!=='Pelicans' || denNop.spreadPick?.teamSid
 let heatDetRestored=false
 const isHeat=(team:string)=>/^(MIA|HEAT|MIAMI)$/i.test(team.trim())
 const isDetroit=(team:string)=>/^(DET|PISTONS|DETROIT)$/i.test(team.trim())
-const heatDet=rows.find(row=>row.date.slice(0,10)==='2026-11-15' &&
+const heatDet=rows.find(row=>String(row.date??'').slice(0,10)==='2026-11-15' &&
   ((isHeat(row.home)&&isDetroit(row.away)) || (isDetroit(row.home)&&isHeat(row.away))))
 if(heatDet){
   const heatIsHome=isHeat(heatDet.home)
@@ -470,7 +470,7 @@ console.log('HEAT_DET_RECOVERY:',JSON.stringify({found:!!heatDet,gameId:heatDet?
 // User-confirmed recovery: Chicago Bulls vs Minnesota Timberwolves, UNDER 236.5 (Taiwan date 2026-11-15).
 const isBulls=(team:string)=>/^(CHI|BULLS|CHICAGO)$/i.test(team.trim())
 const isWolves=(team:string)=>/^(MIN|TIMBERWOLVES|TIMBERWOLVES|MINNESOTA)$/i.test(team.trim())
-const bullsWolves=rows.find(row=>row.date.slice(0,10)==='2026-11-15' &&
+const bullsWolves=rows.find(row=>String(row.date??'').slice(0,10)==='2026-11-15' &&
   ((isBulls(row.home)&&isWolves(row.away)) || (isWolves(row.home)&&isBulls(row.away))))
 let bullsWolvesRestored=false
 if(bullsWolves && (bullsWolves.totalPick?.side?.toLowerCase()!=='under' || bullsWolves.totalPick?.line!==236.5)){
