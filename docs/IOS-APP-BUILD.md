@@ -16,7 +16,7 @@ This repository keeps the existing GitHub Pages website and Supabase backend. Th
 3. Choose **Run workflow** on the branch to build.
 4. Download the `NBA-EDGE-unsigned-IPA` artifact.
 
-The output is unsigned and is not directly installable by iOS as-is. It must be signed with an Apple development identity before installing on a device. A free Apple ID can be used for personal development signing with limitations; TestFlight/App Store distribution requires Apple Developer Program membership.
+The output is unsigned and is not directly installable by iOS as-is. This project will not use free Apple ID / Personal Team signing or any 7-day re-signing workflow. For a supported, stable device-install route, the app must be signed for Ad Hoc distribution through an Apple Developer Program membership, with each test iPhone registered by UDID; TestFlight is another paid-membership route but its builds expire after 90 days. A configuration profile (.mobileconfig) alone is not an app installer and cannot replace a signed IPA, manifest, and valid provisioning profile. Third-party shared enterprise certificates are not a reliable or endorsed distribution method.
 
 ## Build for Android
 
@@ -42,6 +42,7 @@ The website continues to use its existing HTTPS callback URL. Do not replace or 
 - This first pipeline creates an unsigned build artifact only; it does not claim to install or sign the app.
 - Bundle identifier is currently `com.wangjin.nbaedge`; confirm/change it before provisioning or public distribution.
 - The app handles the Supabase custom-scheme callback for email confirmation and password recovery. The redirect URL must still be allowlisted in the Supabase dashboard before real-device auth testing.
-- Branded native icons, signed iOS distribution, and real-device QA remain follow-up tasks.
+- Branded native icons, Apple-supported signed iOS distribution, and real-device QA remain follow-up tasks.
+- No installation profile or unsigned IPA is represented as install-ready. Until a supported signing identity and provisioning profile are available, iPhone installation is blocked; the website and shared Supabase backend continue to operate independently.
 - Android debug builds are installable test builds; a production Play Store release needs a separately signed release bundle.
 - The production website workflow and existing backend are not modified by this iOS workflow.
