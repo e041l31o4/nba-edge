@@ -18,6 +18,16 @@ This repository keeps the existing GitHub Pages website and Supabase backend. Th
 
 The output is unsigned and is not directly installable by iOS as-is. It must be signed with an Apple development identity before installing on a device. A free Apple ID can be used for personal development signing with limitations; TestFlight/App Store distribution requires Apple Developer Program membership.
 
+## iOS authentication callback
+
+The native app uses the custom callback URL `com.wangjin.nbaedge://auth/callback` for Supabase email confirmation and password recovery. The iOS build workflow registers this URL scheme in the generated app's Info.plist, and the app exchanges the returned Supabase auth code or session tokens through the existing Supabase client.
+
+Before real-device testing, add this exact URL to the Supabase project's Authentication URL Configuration > Redirect URLs:
+
+`com.wangjin.nbaedge://auth/callback`
+
+The website continues to use its existing HTTPS callback URL. Do not replace or remove the website redirect URL.
+
 ## Current limitations
 
 - This first pipeline creates an unsigned build artifact only; it does not claim to install or sign the app.
