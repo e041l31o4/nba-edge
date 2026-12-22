@@ -37,8 +37,8 @@ jobs:
           from pathlib import Path
           index = Path('dist/index.html')
           html = index.read_text(encoding='utf-8')
-          html = '\\n'.join(line for line in html.splitlines() if 'rel="manifest"' not in line)
-          index.write_text(html + '\\n', encoding='utf-8')
+          html = '\n'.join(line for line in html.splitlines() if 'rel="manifest"' not in line)
+          index.write_text(html + '\n', encoding='utf-8')
           print('Removed website-only PWA manifest and service worker from native iOS bundle.')
           PY
 
