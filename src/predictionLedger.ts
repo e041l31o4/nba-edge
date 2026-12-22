@@ -66,7 +66,8 @@ export type FrozenUniqueRecommendation = {
  * Never use live model output or today's mutable analysis as a fallback.
  */
 export function getFrozenUniqueRecommendation(record: PredictionRecord, allowHistoricalFallback = false): FrozenUniqueRecommendation | null {
-  if (record.stage !== 'official') return null
+  const recoveredPreCutoff = typeof record.settlement?.uniqueRecommendation?.source === 'string' && record.settlement.uniqueRecommendation.source.includes('last complete pre-cutoff analysis history')
+  if (record.stage !== 'official' && !recoveredPreCutoff) return null
   const snapshot = (record.finalSnapshot ?? {}) as Record<string, unknown>
   const settleHistorical = (candidate: FrozenUniqueRecommendation): FrozenUniqueRecommendation => {
     const resolved = resolveLedgerTeamSide(record, candidate.pick, candidate.market)
