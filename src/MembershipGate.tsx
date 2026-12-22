@@ -1,4 +1,6 @@
 import type { FormEvent, ReactNode } from 'react'
+import { App } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from './lib/supabase'
@@ -133,6 +135,43 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    if (!supabase || !Capacitor.isNativePlatform()) return
+    let alive = true
+    let appUrlListener: { remove: () => Promise<void> } | undefined
+
+    void App.addListener('appUrlOpen', async ({ url }) => {
+      try {
+        const callbackUrl = new URL(url)
+        const code = callbackUrl.searchParams.get('code')
+        if (code) {
+          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
+          if (exchangeError) throw exchangeError
+          return
+        }
+
+        const params = new URLSearchParams(callbackUrl.hash.startsWith('#') ? callbackUrl.hash.slice(1) : callbackUrl.hash)
+        const access_token = params.get('access_token')
+        const refresh_token = params.get('refresh_token')
+        if (access_token && refresh_token) {
+          const { error: sessionError } = await supabase.auth.setSession({ access_token, refresh_token })
+          if (sessionError) throw sessionError
+        }
+      } catch (callbackError) {
+        console.error('NBA EDGE authentication callback failed:', callbackError)
+        setError(callbackError instanceof Error ? callbackError.message : '登入驗證回跳失敗')
+      }
+    }).then(listener => {
+      if (alive) appUrlListener = listener
+      else void listener.remove()
+    })
+
+    return () => {
+      alive = false
+      void appUrlListener?.remove()
+    }
+  }, [])
+
+  useEffect(() => {
     if (!supabase) { setReady(true); return }
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
@@ -159,7 +198,7 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
     void act(async () => {
       if (!supabase) return
       if (authView === 'signup') {
-        const { error: e1 } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin + window.location.pathname } })
+        const { error: e1 } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: Capacitor.isNativePlatform() ? 'com.wangjin.nbaedge://auth/callback' : window.location.origin + window.location.pathname } })
         if (e1) throw e1
         setMessage('註冊申請已送出。若已開啟 Email 驗證，請先到信箱完成驗證，再回來登入。')
       } else {
@@ -173,7 +212,7 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
     const target = email.trim()
     if (!target) throw new Error('請先輸入註冊 Email。')
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(target, {
-      redirectTo: window.location.origin + window.location.pathname,
+      redirectTo: Capacitor.isNativePlatform() ? 'com.wangjin.nbaedge://auth/callback' : window.location.origin + window.location.pathname,
     })
     if (resetError) throw resetError
     setMessage('重設密碼連結已寄出，請至 Email 收件匣（包含垃圾郵件）查看。')
