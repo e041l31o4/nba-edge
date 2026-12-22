@@ -1,14 +1,16 @@
-/* NBA EDGE — arena atmosphere background only.
-   Preserve all existing match cards, two-team alignment, page layout,
-   responsive rules, controls, data logic and application behavior. */
+/* NBA EDGE — soften the arena photo and visually blend the existing matchup cards.
+   Visual-only overrides: keep the original card geometry, team alignment,
+   page structure, controls, data, predictions and application behavior intact. */
 :root{color-scheme:light}
 html{background:#f7f9fc!important}
 body{
   color:#202a35;
   background-color:#f7f9fc!important;
   background-image:
-    linear-gradient(180deg,rgba(247,250,255,.14) 0%,rgba(247,250,255,.30) 48%,rgba(255,248,239,.26) 100%),
-    linear-gradient(90deg,rgba(20,105,190,.22) 0%,rgba(255,255,255,.05) 48%,rgba(242,126,44,.22) 100%),
+    linear-gradient(180deg,rgba(249,251,255,.54) 0%,rgba(249,251,255,.42) 42%,rgba(255,249,243,.54) 100%),
+    linear-gradient(90deg,rgba(30,116,190,.17) 0%,rgba(255,255,255,.08) 48%,rgba(238,130,62,.17) 100%),
+    radial-gradient(ellipse at 16% 28%,rgba(64,151,225,.20),transparent 43%),
+    radial-gradient(ellipse at 86% 32%,rgba(255,164,91,.20),transparent 42%),
     url('https://images.unsplash.com/photo-1674327175233-51f4d1430eac?auto=format&fit=crop&fm=jpg&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&ixlib=rb-4.1.0&q=85&w=2400')!important;
   background-position:center center!important;
   background-size:cover!important;
@@ -16,6 +18,25 @@ body{
   background-attachment:fixed!important;
 }
 .app-shell{background:transparent!important}
+
+/* Let the arena atmosphere show softly through the existing matchup cards.
+   No dimensions, spacing, grid or team/VS layout are changed. */
+.game-card{
+  background:linear-gradient(145deg,rgba(255,255,255,.88),rgba(255,250,245,.84))!important;
+  border-color:rgba(255,255,255,.82)!important;
+  -webkit-backdrop-filter:blur(13px) saturate(1.12);
+  backdrop-filter:blur(13px) saturate(1.12);
+  box-shadow:0 10px 28px rgba(31,55,78,.10),0 2px 8px rgba(227,119,57,.06),inset 0 1px 0 rgba(255,255,255,.96)!important;
+}
+.game-card:before{
+  background:linear-gradient(90deg,rgba(48,137,205,.82),rgba(255,255,255,.8) 48%,rgba(239,137,72,.86))!important;
+  opacity:.9!important;
+}
 @media(max-width:768px){
   body{background-attachment:scroll!important;background-position:center top!important}
+  .game-card{
+    background:linear-gradient(145deg,rgba(255,255,255,.93),rgba(255,250,245,.91))!important;
+    -webkit-backdrop-filter:blur(9px) saturate(1.08);
+    backdrop-filter:blur(9px) saturate(1.08);
+  }
 }
