@@ -1,3 +1,4 @@
+// Manual trigger: refresh the next Taiwan-date NBA slate and V2.5 three-market forecasts (requested 2026-12-22).
 // Manual refresh requested 2026-12-18: rebuild the Taiwan 2026-12-19 NBA slate with current team form, official injuries, and three-market odds.
 // Trigger a fresh verified NBA EDGE pregame prediction, Taiwan-odds, and settlement refresh.
 import { readFile, writeFile } from 'node:fs/promises'
