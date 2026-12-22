@@ -1,26 +1,21 @@
-/* NBA EDGE — Premium 3D Brand Atmosphere.
-   Background-only treatment. Do not modify match cards, team alignment,
-   page layout, responsive rules, controls, application logic or data flow. */
+/* NBA EDGE — arena atmosphere background only.
+   Preserve all existing match cards, two-team alignment, page layout,
+   responsive rules, controls, data logic and application behavior. */
 :root{color-scheme:light}
-html{background:#f7f7f4!important}
+html{background:#f7f9fc!important}
 body{
   color:#202a35;
-  background-color:#f7f7f4!important;
+  background-color:#f7f9fc!important;
   background-image:
-    radial-gradient(ellipse 31rem 25rem at 2% 9%,rgba(255,143,76,.34) 0%,rgba(255,174,112,.18) 38%,transparent 73%),
-    radial-gradient(ellipse 34rem 27rem at 98% 4%,rgba(69,151,215,.30) 0%,rgba(124,190,225,.15) 42%,transparent 74%),
-    radial-gradient(ellipse 29rem 22rem at 91% 83%,rgba(255,181,112,.29) 0%,rgba(255,210,164,.13) 45%,transparent 75%),
-    radial-gradient(ellipse 34rem 24rem at 8% 91%,rgba(83,166,184,.20) 0%,rgba(139,205,207,.10) 44%,transparent 74%),
-    radial-gradient(ellipse 20rem 12rem at 50% 4%,rgba(255,255,255,.95),transparent 72%),
-    radial-gradient(ellipse 26rem 13rem at 50% 100%,rgba(255,255,255,.82),transparent 72%),
-    conic-gradient(from 218deg at 16% 20%,transparent 0deg,rgba(255,255,255,.56) 34deg,rgba(255,255,255,.04) 72deg,transparent 112deg,rgba(255,255,255,.30) 148deg,transparent 190deg),
-    conic-gradient(from 38deg at 88% 74%,transparent 0deg,rgba(255,255,255,.58) 28deg,rgba(255,255,255,.05) 68deg,transparent 112deg,rgba(255,255,255,.34) 150deg,transparent 196deg),
-    radial-gradient(ellipse 19rem 12rem at 15% 26%,transparent 48%,rgba(255,255,255,.62) 49%,rgba(255,255,255,.10) 57%,transparent 68%),
-    radial-gradient(ellipse 23rem 14rem at 88% 69%,transparent 47%,rgba(255,255,255,.70) 48%,rgba(255,255,255,.12) 57%,transparent 69%),
-    radial-gradient(ellipse 30rem 17rem at 50% 48%,transparent 46%,rgba(52,119,160,.075) 47%,transparent 49%,transparent 57%,rgba(230,150,87,.07) 58%,transparent 60%),
-    repeating-linear-gradient(132deg,rgba(48,91,119,.025) 0,rgba(48,91,119,.025) 1px,transparent 1px,transparent 38px),
-    linear-gradient(135deg,#fffdf8 0%,#f0f5f5 42%,#fff4e9 76%,#f7f7f4 100%)!important;
+    linear-gradient(180deg,rgba(247,250,255,.14) 0%,rgba(247,250,255,.30) 48%,rgba(255,248,239,.26) 100%),
+    linear-gradient(90deg,rgba(20,105,190,.22) 0%,rgba(255,255,255,.05) 48%,rgba(242,126,44,.22) 100%),
+    url('https://images.unsplash.com/photo-1674327175233-51f4d1430eac?auto=format&fit=crop&fm=jpg&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&ixlib=rb-4.1.0&q=85&w=2400')!important;
+  background-position:center center!important;
+  background-size:cover!important;
+  background-repeat:no-repeat!important;
   background-attachment:fixed!important;
-  background-size:auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,cover;
 }
 .app-shell{background:transparent!important}
+@media(max-width:768px){
+  body{background-attachment:scroll!important;background-position:center top!important}
+}
