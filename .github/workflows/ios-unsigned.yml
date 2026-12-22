@@ -35,11 +35,15 @@ jobs:
           npx cap add ios
           npx cap sync ios
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName NBA EDGE" ios/App/App/Info.plist || true
+          python3 -m pip install --quiet cairosvg
           python3 - <<'PY'
+          import json
           import plistlib
           from pathlib import Path
-          path = Path("ios/App/App/Info.plist")
-          with path.open("rb") as f:
+          import cairosvg
+
+          info = Path("ios/App/App/Info.plist")
+          with info.open("rb") as f:
               data = plistlib.load(f)
           url_types = data.setdefault("CFBundleURLTypes", [])
           scheme = "com.wangjin.nbaedge"
@@ -48,22 +52,45 @@ jobs:
                   "CFBundleURLName": "com.wangjin.nbaedge.auth",
                   "CFBundleURLSchemes": [scheme],
               })
-          with path.open("wb") as f:
+          with info.open("wb") as f:
               plistlib.dump(data, f)
+
+          icon_dir = Path("ios/App/App/Assets.xcassets/AppIcon.appiconset")
+          icon_dir.mkdir(parents=True, exist_ok=True)
+          cairosvg.svg2png(
+              url="public/icons/icon.svg",
+              write_to=str(icon_dir / "AppIcon-1024.png"),
+              output_width=1024,
+              output_height=1024,
+          )
+          contents = {
+              "images": [{
+                  "filename": "AppIcon-1024.png",
+                  "idiom": "universal",
+                  "platform": "ios",
+                  "size": "1024x1024"
+              }],
+              "info": {"author": "xcode", "version": 1}
+          }
+          (icon_dir / "Contents.json").write_text(
+              json.dumps(contents, indent=2) + "\\n",
+              encoding="utf-8"
+          )
+          print("Generated NBA EDGE 1024x1024 iOS AppIcon.")
           PY
 
       - name: Build unsigned iOS app
         run: |
-          xcodebuild \
-            -project ios/App/App.xcodeproj \
-            -scheme App \
-            -sdk iphoneos \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
+          xcodebuild \\
+            -project ios/App/App.xcodeproj \\
+            -scheme App \\
+            -sdk iphoneos \\
+            -configuration Release \\
+            -destination 'generic/platform=iOS' \\
+            -derivedDataPath build \\
+            CODE_SIGNING_ALLOWED=NO \\
+            CODE_SIGNING_REQUIRED=NO \\
+            CODE_SIGN_IDENTITY="" \\
             build
 
       - name: Package unsigned IPA
