@@ -33,6 +33,22 @@ jobs:
           npx cap add ios
           npx cap sync ios
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName NBA EDGE" ios/App/App/Info.plist || true
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          path = Path("ios/App/App/Info.plist")
+          with path.open("rb") as f:
+              data = plistlib.load(f)
+          url_types = data.setdefault("CFBundleURLTypes", [])
+          scheme = "com.wangjin.nbaedge"
+          if not any(scheme in item.get("CFBundleURLSchemes", []) for item in url_types):
+              url_types.append({
+                  "CFBundleURLName": "com.wangjin.nbaedge.auth",
+                  "CFBundleURLSchemes": [scheme],
+              })
+          with path.open("wb") as f:
+              plistlib.dump(data, f)
+          PY
 
       - name: Build unsigned iOS app
         run: |
