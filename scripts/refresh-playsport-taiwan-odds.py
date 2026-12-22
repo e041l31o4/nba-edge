@@ -194,6 +194,7 @@ async def main():
         age = dt.datetime.now(dt.timezone.utc) - captured.astimezone(dt.timezone.utc)
         cached_games = cached.get("games", [])
         expected_games = fetch_espn_games(target_date)
+        expected_games = {str(event.get("id")): event for event in expected_games.values() if event.get("id")}
         def norm_team(value):
             return re.sub(r"[^a-z]", "", str(value).lower())
         def has_three_markets(game):
