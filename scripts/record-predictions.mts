@@ -1,4 +1,4 @@
-// Manual trigger: refresh the next Taiwan-date NBA slate and V2.5 three-market forecasts (requested 2026-12-22).
+// Manual trigger: refresh the Taiwan 2026-12-23 three-game NBA slate and V2.5 three-market forecasts.
 // Manual refresh requested 2026-12-18: rebuild the Taiwan 2026-12-19 NBA slate with current team form, official injuries, and three-market odds.
 // Trigger a fresh verified NBA EDGE pregame prediction, Taiwan-odds, and settlement refresh.
 import { readFile, writeFile } from 'node:fs/promises'
@@ -118,6 +118,9 @@ console.log(`ESPN scoreboard dates available: ${successfulDates}/${allDateKeys.l
 // Repair records that were prematurely locked by the previous UTC-date rollover bug.
 let reopenedPrematureLocks=0
 for(const row of rows){
+  // Legacy ledger may contain malformed date values; keep those rows untouched
+  // rather than aborting the entire daily slate refresh.
+  if(!row.date || !Number.isFinite(new Date(row.date).getTime())) continue
   const localDate=taiwanDateKey(row.date)
   if(row.stage==='official' && !row.settledAt && localDate>tw && !isFinalReviewReached(row.date)){
     const previousLock={stage:row.stage,lockedAt:row.lockedAt??null,finalizedAt:(row as any).finalizedAt??null}
