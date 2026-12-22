@@ -163,6 +163,13 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
         const hashParams = new URLSearchParams(
           callbackUrl.hash.startsWith('#') ? callbackUrl.hash.slice(1) : callbackUrl.hash
         )
+        const callbackType =
+          callbackUrl.searchParams.get('type') ||
+          hashParams.get('type') ||
+          callbackUrl.searchParams.get('flow') ||
+          hashParams.get('flow')
+        const isPasswordRecovery = callbackType === 'recovery'
+
         const callbackError =
           callbackUrl.searchParams.get('error_description') ||
           hashParams.get('error_description') ||
@@ -178,6 +185,7 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
         if (code) {
           const { error: exchangeError } = await client.auth.exchangeCodeForSession(code)
           if (exchangeError) throw exchangeError
+          if (isPasswordRecovery) setAuthView('reset')
           return
         }
 
@@ -186,6 +194,7 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
         if (access_token && refresh_token) {
           const { error: sessionError } = await client.auth.setSession({ access_token, refresh_token })
           if (sessionError) throw sessionError
+          if (isPasswordRecovery) setAuthView('reset')
           return
         }
 
@@ -255,7 +264,12 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
     const target = email.trim()
     if (!target) throw new Error('請先輸入註冊 Email。')
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(target, {
-      redirectTo: Capacitor.isNativePlatform() ? 'com.wangjin.nbaedge://auth/callback' : window.location.origin + window.location.pathname,
+      // Preserve the recovery intent across the native deep link. Capacitor
+      // handles the callback outside Supabase's browser URL detector, so the
+      // PASSWORD_RECOVERY auth event is not guaranteed to fire automatically.
+      redirectTo: Capacitor.isNativePlatform()
+        ? 'com.wangjin.nbaedge://auth/callback?type=recovery'
+        : window.location.origin + window.location.pathname,
     })
     if (resetError) throw resetError
     setMessage('重設密碼連結已寄出，請至 Email 收件匣（包含垃圾郵件）查看。')
