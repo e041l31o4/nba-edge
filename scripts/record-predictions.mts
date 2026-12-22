@@ -45,13 +45,15 @@ const isFinalReviewReached=(gameDate:string)=>{
   const cutoff=getFinalReviewCutoffAt(gameDate)
   return !!cutoff && now.getTime()>=Date.parse(cutoff.at)
 }
-// Official 21:00 freeze is time-bound, not a catch-up task.
-// A scheduled run delayed by more than two minutes must fail closed and leave the row preliminary.
+// The shared writer can queue behind refresh/settlement runs. Allow a bounded 30-minute
+// grace for scheduled events only; push/manual runs must never create official archives.
+// lockedAt/confirmedAt record the actual capture time; the 21:00 cutoff is never backdated.
 const isWithinFinalFreezeWindow=(gameDate:string)=>{
+  if(process.env.GITHUB_EVENT_NAME!=='schedule') return false
   const cutoff=getFinalReviewCutoffAt(gameDate)
   if(!cutoff) return false
   const cutoffMs=Date.parse(cutoff.at)
-  return now.getTime()>=cutoffMs && now.getTime()<=cutoffMs+2*60*1000
+  return now.getTime()>=cutoffMs && now.getTime()<=cutoffMs+30*60*1000
 }
 const [year, month, day] = tw.split('-').map(Number)
 const dateKeys = Array.from({length:9},(_,i)=>new Date(Date.UTC(year,month-1,day+i-1)).toISOString().slice(0,10).replace(/-/g,''))
@@ -278,7 +280,7 @@ const createOfficialFreezeSnapshot=(row:Row,marketDataVerified:boolean,analysisD
     homeInjuryImpact:row.homeInjuryImpact??null,awayInjuryImpact:row.awayInjuryImpact??null,
     injuryRisk:row.injuryRisk??null,confidence:row.confidence??null,
     confirmedAt:now.toISOString(),freezeTaiwanDate:cutoff?.date??null,freezeCutoffAt:cutoff?.at??null,
-    freezePolicy:'taiwan-21:00-pre-game-day',marketDataVerified,analysisDataVerified
+    freezePolicy:'taiwan-21:00-pre-game-day',captureDelayMs:Math.max(0,now.getTime()-Date.parse(cutoff?.at??now.toISOString())),captureWindowMinutes:30,marketDataVerified,analysisDataVerified
   }
 }
 const settleMarkets=(row:Row,home:number,away:number)=>{
@@ -605,7 +607,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
       homeInjuryImpact:existing.homeInjuryImpact??null,awayInjuryImpact:existing.awayInjuryImpact??null,
       injuryRisk:existing.injuryRisk??null,confidence:existing.confidence??null,
       confirmedAt:now.toISOString(),freezeTaiwanDate:cutoff?.date??null,freezeCutoffAt:cutoff?.at??null,
-      freezePolicy:'taiwan-21:00-pre-game-day',marketDataVerified:oddsRefreshSucceeded,analysisDataVerified:false
+      freezePolicy:'taiwan-21:00-pre-game-day',captureDelayMs:Math.max(0,now.getTime()-Date.parse(cutoff?.at??now.toISOString())),captureWindowMinutes:30,marketDataVerified:oddsRefreshSucceeded,analysisDataVerified:false
     }
     existing.stage='official';existing.analysisStatus='final'
     existing.finalAt=now.toISOString();existing.lockedAt=now.toISOString();existing.finalizedAt=now.toISOString()
@@ -613,7 +615,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
     added++
     continue
   }
-  // Hard stop after the scheduled Taiwan 21:00 freeze. If the two-minute freeze window was missed,
+  // Hard stop after the scheduled Taiwan 21:00 freeze. If the bounded 30-minute scheduled execution window was missed,
   // preserve the last pre-cutoff draft for clearly-labelled recovery; never keep rolling it at 07:00 or later,
   // and never create a late substitute prediction for a game whose cutoff has passed.
   if(isFinalReviewReached(event.date) && !isWithinFinalFreezeWindow(event.date) && (!existing || existing.stage==='draft')){
