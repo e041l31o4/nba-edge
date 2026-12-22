@@ -1,8 +1,12 @@
-name: Refresh Taiwan Sports Lottery NBA odds
-# One-time audited re-review request for the 2026-11-30 Taiwan slate.
-# Verify private Supabase dataset publishing after secret normalization.
-# 2026-12-16 manual refresh trigger: rebuild the 2026-12-17 Taiwan NBA slate and its three-market predictions.
-# The PlaySport table was manually imported into the private odds snapshot after the automated page returned HTTP 403.
+name: NBA EDGE daily refresh, 21:00 freeze, and live settlement
+# NBA EDGE fixed daily operating policy (Asia/Taipei):
+# - 13:00: refresh PlaySport/Taiwan Sports Lottery odds and analysis data; update ML, spread, and total preliminary directions.
+# - 21:00: perform the final pregame review and create the immutable official snapshot for the next Taiwan game slate.
+# - After games finish: continue polling scores and settle all three markets strictly against the original 21:00 snapshot.
+# The existing */5 schedule is intentional: it runs at both 13:00 (05:00 UTC) and 21:00 (13:00 UTC),
+# while also keeping post-game score settlement current. The prediction script enforces the Taiwan 21:00 freeze window
+# and refuses late reconstruction/overwriting. A missed freeze is reported as missed; never fabricate an official archive.
+# Model is fixed at V2.5. Do not use OddsLab. Do not force picks when readiness/data quality is insufficient.
 on:
   push:
     paths:
