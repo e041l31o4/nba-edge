@@ -155,6 +155,47 @@ jobs:
           print("Signing check passed: this artifact is intentionally unsigned and is not directly installable on iPhone.")
           PY
 
+      - name: Build iOS Simulator app for launch smoke test
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-simulator \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Install and launch on an iPhone simulator
+        run: |
+          SIMULATOR_ID="$(python3 - <<'PY'
+          import json
+          import subprocess
+          devices = json.loads(subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"]
+          ))
+          iphones = [
+              device for group in devices["devices"].values()
+              for device in group
+              if device.get("isAvailable") and device.get("name", "").startswith("iPhone")
+          ]
+          if not iphones:
+              raise SystemExit("No available iPhone simulator was found.")
+          print(iphones[0]["udid"])
+          PY
+          )"
+          APP_PATH="build-simulator/Build/Products/Debug-iphonesimulator/App.app"
+          test -d "$APP_PATH"
+          xcrun simctl boot "$SIMULATOR_ID" || true
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
+          xcrun simctl launch "$SIMULATOR_ID" com.wangjin.nbaedge
+          sleep 5
+          echo "iPhone Simulator launch smoke test passed."
+
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
