@@ -32,7 +32,7 @@ const forceReviewDate = process.env.NBA_EDGE_FORCE_REVIEW_DATE ?? ''
 const forceReviewTag = process.env.NBA_EDGE_FORCE_REVIEW_TAG ?? ''
 const tw = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(now)
 const twNoDash = tw.replace(/-/g,'')
-const taiwanDateKey=(value:string|Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value))
+const taiwanDateKey=(value:string|Date)=>{const date=new Date(value);return Number.isFinite(date.getTime())?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(date):''}
 const getFinalReviewCutoffAt=(gameDate:string)=>{
   const localDate=taiwanDateKey(gameDate)
   if(!localDate) return undefined
