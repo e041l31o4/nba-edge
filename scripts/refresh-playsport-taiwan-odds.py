@@ -208,8 +208,8 @@ async def main():
             raise RuntimeError(f"PlaySport live page unavailable ({error}); no fresh complete cached snapshot for {target_text}.") from error
         for event in expected_games.values():
             match = next((game for game in cached_games
-                if norm_team(game.get("away_team")) == norm_team(event.get("away_team"))
-                and norm_team(game.get("home_team")) == norm_team(event.get("home_team"))
+                if (norm_team(game.get("away_team")) in norm_team(event.get("away_team")) or norm_team(event.get("away_team")) in norm_team(game.get("away_team")))
+                and (norm_team(game.get("home_team")) in norm_team(event.get("home_team")) or norm_team(event.get("home_team")) in norm_team(game.get("home_team")))
                 and game.get("commence_time") == event.get("commence_time")), None)
             if not match:
                 raise RuntimeError(f"Cached PlaySport snapshot is missing {event.get('away_team')} @ {event.get('home_team')}.") from error
