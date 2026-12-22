@@ -1,4 +1,6 @@
 import type { FormEvent, ReactNode } from 'react'
+import { App } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from './lib/supabase'
@@ -133,6 +135,95 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    const client = supabase
+    if (!client || !Capacitor.isNativePlatform()) return
+    let alive = true
+    let handledUrl = ''
+    let appUrlListener: { remove: () => Promise<void> } | undefined
+
+    const handleAuthCallback = async (url: string) => {
+      if (!alive || !url || url === handledUrl) return
+      let callbackUrl: URL
+      try {
+        callbackUrl = new URL(url)
+      } catch {
+        return
+      }
+
+      // Only accept the app's registered Supabase callback deep link.
+      // Ignore unrelated URLs delivered by the operating system.
+      if (
+        callbackUrl.protocol !== 'com.wangjin.nbaedge:' ||
+        callbackUrl.hostname !== 'auth' ||
+        callbackUrl.pathname !== '/callback'
+      ) return
+
+      handledUrl = url
+      try {
+        const hashParams = new URLSearchParams(
+          callbackUrl.hash.startsWith('#') ? callbackUrl.hash.slice(1) : callbackUrl.hash
+        )
+        const callbackType =
+          callbackUrl.searchParams.get('type') ||
+          hashParams.get('type') ||
+          callbackUrl.searchParams.get('flow') ||
+          hashParams.get('flow')
+        const isPasswordRecovery = callbackType === 'recovery'
+
+        const callbackError =
+          callbackUrl.searchParams.get('error_description') ||
+          hashParams.get('error_description') ||
+          callbackUrl.searchParams.get('error') ||
+          hashParams.get('error')
+
+        if (callbackError) {
+          const errorCode = callbackUrl.searchParams.get('error_code') || hashParams.get('error_code')
+          throw new Error(errorCode ? callbackError + ' (' + errorCode + ')' : callbackError)
+        }
+
+        const code = callbackUrl.searchParams.get('code')
+        if (code) {
+          const { error: exchangeError } = await client.auth.exchangeCodeForSession(code)
+          if (exchangeError) throw exchangeError
+          if (isPasswordRecovery) setAuthView('reset')
+          return
+        }
+
+        const access_token = hashParams.get('access_token')
+        const refresh_token = hashParams.get('refresh_token')
+        if (access_token && refresh_token) {
+          const { error: sessionError } = await client.auth.setSession({ access_token, refresh_token })
+          if (sessionError) throw sessionError
+          if (isPasswordRecovery) setAuthView('reset')
+          return
+        }
+
+        throw new Error('驗證連結未包含登入憑證，請重新寄送驗證信或重設密碼連結。')
+      } catch (callbackError) {
+        console.error('NBA EDGE authentication callback failed:', callbackError)
+        if (!alive) return
+        const message = callbackError instanceof Error ? callbackError.message : '登入驗證回跳失敗'
+        setError(message.slice(0, 300))
+      }
+    }
+
+    void App.addListener('appUrlOpen', ({ url }) => handleAuthCallback(url)).then(listener => {
+      if (alive) appUrlListener = listener
+      else void listener.remove()
+    })
+    void App.getLaunchUrl().then(launch => {
+      if (launch?.url) return handleAuthCallback(launch.url)
+    }).catch(launchError => {
+      console.warn('NBA EDGE launch URL unavailable:', launchError)
+    })
+
+    return () => {
+      alive = false
+      void appUrlListener?.remove()
+    }
+  }, [])
+
+  useEffect(() => {
     if (!supabase) { setReady(true); return }
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
@@ -159,7 +250,7 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
     void act(async () => {
       if (!supabase) return
       if (authView === 'signup') {
-        const { error: e1 } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin + window.location.pathname } })
+        const { error: e1 } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: Capacitor.isNativePlatform() ? 'com.wangjin.nbaedge://auth/callback' : window.location.origin + window.location.pathname } })
         if (e1) throw e1
         setMessage('註冊申請已送出。若已開啟 Email 驗證，請先到信箱完成驗證，再回來登入。')
       } else {
@@ -173,7 +264,12 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
     const target = email.trim()
     if (!target) throw new Error('請先輸入註冊 Email。')
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(target, {
-      redirectTo: window.location.origin + window.location.pathname,
+      // Preserve the recovery intent across the native deep link. Capacitor
+      // handles the callback outside Supabase's browser URL detector, so the
+      // PASSWORD_RECOVERY auth event is not guaranteed to fire automatically.
+      redirectTo: Capacitor.isNativePlatform()
+        ? 'com.wangjin.nbaedge://auth/callback?type=recovery'
+        : window.location.origin + window.location.pathname,
     })
     if (resetError) throw resetError
     setMessage('重設密碼連結已寄出，請至 Email 收件匣（包含垃圾郵件）查看。')

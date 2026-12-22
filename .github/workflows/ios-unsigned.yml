@@ -1,0 +1,205 @@
+name: Build NBA EDGE iOS unsigned IPA
+
+on:
+  push:
+    branches: [feature/ios-capacitor-app]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nba-edge-ios-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.1'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web assets for native iOS
+        run: npm run build:ios
+
+      - name: Remove website-only PWA files from native bundle
+        run: |
+          rm -f dist/sw.js dist/manifest.webmanifest
+          python3 - <<'PY'
+          from pathlib import Path
+          index = Path('dist/index.html')
+          html = index.read_text(encoding='utf-8')
+          html = '\n'.join(line for line in html.splitlines() if 'rel="manifest"' not in line)
+          index.write_text(html + '\n', encoding='utf-8')
+          print('Removed website-only PWA manifest and service worker from native iOS bundle.')
+          PY
+
+      - name: Generate and sync Capacitor iOS project
+        run: |
+          npx cap add ios
+          npx cap sync ios
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName NBA EDGE" ios/App/App/Info.plist || true
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet cairosvg
+          .venv/bin/python - <<'PY'
+          import json
+          import plistlib
+          from pathlib import Path
+          import cairosvg
+
+          info = Path("ios/App/App/Info.plist")
+          with info.open("rb") as f:
+              data = plistlib.load(f)
+          url_types = data.setdefault("CFBundleURLTypes", [])
+          scheme = "com.wangjin.nbaedge"
+          if not any(scheme in item.get("CFBundleURLSchemes", []) for item in url_types):
+              url_types.append({
+                  "CFBundleURLName": "com.wangjin.nbaedge.auth",
+                  "CFBundleURLSchemes": [scheme],
+              })
+          with info.open("wb") as f:
+              plistlib.dump(data, f)
+
+          icon_dir = Path("ios/App/App/Assets.xcassets/AppIcon.appiconset")
+          icon_dir.mkdir(parents=True, exist_ok=True)
+          cairosvg.svg2png(
+              url="public/icons/icon.svg",
+              write_to=str(icon_dir / "AppIcon-1024.png"),
+              output_width=1024,
+              output_height=1024,
+          )
+          contents = {
+              "images": [{
+                  "filename": "AppIcon-1024.png",
+                  "idiom": "universal",
+                  "platform": "ios",
+                  "size": "1024x1024"
+              }],
+              "info": {"author": "xcode", "version": 1}
+          }
+          (icon_dir / "Contents.json").write_text(
+              json.dumps(contents, indent=2) + "\n",
+              encoding="utf-8"
+          )
+          print("Generated NBA EDGE 1024x1024 iOS AppIcon.")
+          PY
+
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" "Payload/App.app"
+          ditto -c -k --sequesterRsrc --keepParent Payload NBA-EDGE-unsigned.ipa
+
+      - name: Verify packaged native IPA
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          import zipfile
+          from pathlib import Path
+
+          ipa = Path("NBA-EDGE-unsigned.ipa")
+          assert ipa.is_file(), "IPA archive is missing"
+          with zipfile.ZipFile(ipa) as archive:
+              names = set(archive.namelist())
+              app_prefix = "Payload/App.app/"
+              assert any(name.startswith(app_prefix) for name in names), "App bundle missing"
+              assert not any(name.endswith("/sw.js") or name.endswith("/manifest.webmanifest") for name in names), "Website PWA files found in native IPA"
+              assert app_prefix + "Info.plist" in names, "Info.plist missing"
+              info = plistlib.loads(archive.read(app_prefix + "Info.plist"))
+              assert info.get("CFBundleIdentifier") == "com.wangjin.nbaedge", "Unexpected bundle identifier"
+              assert info.get("CFBundleDisplayName") == "NBA EDGE", "Unexpected app display name"
+              schemes = [
+                  scheme
+                  for item in info.get("CFBundleURLTypes", [])
+                  for scheme in item.get("CFBundleURLSchemes", [])
+              ]
+              assert "com.wangjin.nbaedge" in schemes, "Native auth URL scheme missing"
+              assert not any(name.startswith(app_prefix + "embedded.mobileprovision") for name in names), "Unexpected provisioning profile in unsigned build"
+              assert not any(name.startswith(app_prefix + "_CodeSignature/") for name in names), "Unexpected code signature in unsigned build"
+              assert any(name.startswith(app_prefix + "Assets.car") for name in names), "Compiled app assets missing"
+              web_assets = [
+                  archive.read(name).decode("utf-8", errors="ignore")
+                  for name in names
+                  if name.startswith(app_prefix) and name.endswith(".js")
+              ]
+              bundle = "\\n".join(web_assets)
+              assert "com.wangjin.nbaedge://auth/callback" in bundle, "Supabase native callback URL missing from JS bundle"
+              assert "appUrlOpen" in bundle and "getLaunchUrl" in bundle, "Native deep-link handlers missing from JS bundle"
+          print("IPA verification passed: app identity, icon assets, native auth callback, and no website PWA files.")
+          print("Signing check passed: this artifact is intentionally unsigned and is not directly installable on iPhone.")
+          PY
+
+      - name: Build iOS Simulator app for launch smoke test
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-simulator \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Install and launch on an iPhone simulator
+        run: |
+          SIMULATOR_ID="$(python3 - <<'PY'
+          import json
+          import subprocess
+          devices = json.loads(subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"]
+          ))
+          iphones = [
+              device for group in devices["devices"].values()
+              for device in group
+              if device.get("isAvailable") and device.get("name", "").startswith("iPhone")
+          ]
+          if not iphones:
+              raise SystemExit("No available iPhone simulator was found.")
+          print(iphones[0]["udid"])
+          PY
+          )"
+          APP_PATH="build-simulator/Build/Products/Debug-iphonesimulator/App.app"
+          test -d "$APP_PATH"
+          xcrun simctl boot "$SIMULATOR_ID" || true
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
+          xcrun simctl launch "$SIMULATOR_ID" com.wangjin.nbaedge
+          sleep 5
+          echo "iPhone Simulator launch smoke test passed."
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: NBA-EDGE-unsigned-IPA
+          path: NBA-EDGE-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
