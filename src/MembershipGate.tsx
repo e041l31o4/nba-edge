@@ -192,7 +192,9 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
         throw new Error('驗證連結未包含登入憑證，請重新寄送驗證信或重設密碼連結。')
       } catch (callbackError) {
         console.error('NBA EDGE authentication callback failed:', callbackError)
-        setError(callbackError instanceof Error ? callbackError.message : '登入驗證回跳失敗')
+        if (!alive) return
+        const message = callbackError instanceof Error ? callbackError.message : '登入驗證回跳失敗'
+        setError(message.slice(0, 300))
       }
     }
 
