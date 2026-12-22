@@ -56,6 +56,7 @@ export async function getPredictionRecords(gameDate?: string): Promise<Predictio
 export type FrozenUniqueRecommendation = {
   market: 'moneyline' | 'spread' | 'totals'
   pick: { side: string; teamSide?: 'home'|'away'; line: number; price?: number; probability?: number; ev?: number; result?: 'win'|'loss'|'push'|'ungraded' }
+  source?: string
 }
 
 /**
