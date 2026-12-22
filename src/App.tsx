@@ -355,7 +355,7 @@ function DailySettlementReport({games,records,date}:{games:Game[];records:Predic
       <div><div className="panel-title">DAILY FINAL SETTLEMENT</div><h3>{dateLabel} 全日完賽最終報表</h3></div>
       <span className={report.complete?'daily-report-status complete':'daily-report-status pending'}>{report.complete?'已完成結算':'結算資料待補'}</span>
     </div>
-    <p className="daily-report-summary">今日共 {report.gameCount} 場賽事，已完賽 {report.finalGameCount} 場；已完成正式預測結算 {report.settledRecordCount} 場{report.pendingCount? `，尚有 ${report.pendingCount} 場待補正式紀錄`:''}。</p>
+    <p className="daily-report-summary">今日共 {report.gameCount} 場賽事，已完賽 {report.finalGameCount} 場；正式封存結算 {report.settledRecordCount} 場，另從賽前保存初步紀錄復原並結算 {report.recoveredRecordCount} 場{report.pendingCount? `，尚有 ${report.pendingCount} 場缺少可用賽前紀錄`:''}。</p>
     {report.pendingGames.length>0 && <div className="notice"><CircleAlert size={17}/><span>以下場次在正式封存紀錄中缺資料，系統不會自行補造賽前預測：{report.pendingGames.join('、')}。請補回這些場次的正式封存紀錄後，才會納入全日結算。</span></div>}
     <div className="daily-report-grid">
       <article className="daily-report-market">
@@ -388,7 +388,7 @@ function DailySettlementReport({games,records,date}:{games:Game[];records:Predic
         <div className="daily-report-meta">共 {row.analysis.wins+row.analysis.losses+row.analysis.pushes+row.analysis.noDirection+row.analysis.unavailable} 個方向 · 命中率 {row.analysis.hitRate===null?'—':(row.analysis.hitRate*100).toFixed(1)+'%'} · 無方向 {row.analysis.noDirection} · 未結算 {row.analysis.unavailable}</div>
       </article>)}
     </div>
-    <p className="daily-report-footnote">綠／紅／走依賽前最終封存的三市場推薦方向判定；每場均保留不讓分、讓分與大小分方向，低期望值、低信心或傷兵未明會標示風險，不會因此隱藏推薦。無可用盤口才列為無方向，未完成正式結算不納入命中率。</p>
+    <p className="daily-report-footnote">正式封存場次依 21:00 不可變快照結算；若封存工作漏跑，已完賽場次僅以比賽前已保存的 draft 三市場方向復原結算，另行標示，不冒充正式封存。綠／紅／走依各自保存方向與 ESPN 最終比分判定；仍在 LIVE 或未開賽的場次不會被改寫。</p>
   </section>
 }
 const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, marketErrorCalibration, savedPrediction, ledgerStatus, showFullMarketsGrid, canSeeFullMarkets, onClick}:{game:Game;odds:OddsRecord|null;teamForm:TeamFormData|null;injuryData:InjuryData|null;teamMetrics:TeamMetricsData|null;calibrator:ProbabilityCalibrator|null;marketErrorCalibration:MarketErrorCalibration|null;savedPrediction?:PredictionRecord;ledgerStatus:'loading'|'ready'|'error';isAdmin:boolean;showFullMarketsGrid:boolean;canSeeFullMarkets:boolean;onClick:()=>void}) {
