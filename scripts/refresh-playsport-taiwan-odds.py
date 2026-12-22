@@ -178,7 +178,46 @@ async def main():
         if target_date is None:
             raise SystemExit("No NBA games found in the next 8 Taiwan dates; odds refresh safely skipped.")
         target_text = target_date.strftime("%Y%m%d")
-    title, body = await read_page(target_date)
+    try:
+        title, body = await read_page(target_date)
+    except Exception as error:
+        # GitHub-hosted runners may receive HTTP 403 from PlaySport.
+        # Accept only a freshly captured, date-matched PlaySport snapshot
+        # already restored from the private dataset; never fall back to another book.
+        cache_path = Path("public/data/odds.json")
+        if not cache_path.exists():
+            raise
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+        captured = dt.datetime.fromisoformat(str(cached.get("updatedAt", "")).replace("Z", "+00:00"))
+        if captured.tzinfo is None:
+            captured = captured.replace(tzinfo=dt.timezone.utc)
+        age = dt.datetime.now(dt.timezone.utc) - captured.astimezone(dt.timezone.utc)
+        cached_games = cached.get("games", [])
+        expected_games = fetch_espn_games(target_date)
+        def norm_team(value):
+            return re.sub(r"[^a-z]", "", str(value).lower())
+        def has_three_markets(game):
+            keys = {market.get("key") for book in game.get("bookmakers", []) for market in book.get("markets", [])}
+            return {"h2h", "spreads", "totals"}.issubset(keys)
+        if (cached.get("targetTaiwanDate") != target_text
+            or "playsport" not in str(cached.get("source", "")).lower()
+            or age < dt.timedelta(minutes=-5) or age > dt.timedelta(hours=24)
+            or len(cached_games) != len(expected_games)
+            or not cached_games or not all(has_three_markets(game) for game in cached_games)):
+            raise RuntimeError(f"PlaySport live page unavailable ({error}); no fresh complete cached snapshot for {target_text}.") from error
+        for event in expected_games.values():
+            match = next((game for game in cached_games
+                if norm_team(game.get("away_team")) == norm_team(event.get("away_team"))
+                and norm_team(game.get("home_team")) == norm_team(event.get("home_team"))
+                and game.get("commence_time") == event.get("commence_time")), None)
+            if not match:
+                raise RuntimeError(f"Cached PlaySport snapshot is missing {event.get('away_team')} @ {event.get('home_team')}.") from error
+        print("PLAYSPORT_CACHED_SNAPSHOT_VERIFIED", json.dumps({
+            "targetDate": target_text, "games": len(cached_games),
+            "marketsPerGame": ["h2h", "spreads", "totals"], "ageMinutes": round(age.total_seconds()/60, 1),
+            "fallbackReason": str(error)
+        }, ensure_ascii=False))
+        return
     espn_games = fetch_espn_games(target_date)
     if not espn_games:
         raise SystemExit(f"ESPN lists no NBA games for Taiwan date {target_text}; refusing an empty schedule comparison.")
