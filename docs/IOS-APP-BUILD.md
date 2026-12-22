@@ -9,7 +9,7 @@ This repository keeps the existing GitHub Pages website and Supabase backend. Th
 - The iOS build uses a separate Vite config with relative asset paths. The existing website build keeps the current `/nba-edge/` base path.
 - Live member data, odds, predictions, and scores remain network-backed; do not add offline caching for those records.
 
-## Build an unsigned IPA
+## Build for iPhone
 
 1. Open the repository's **Actions** tab.
 2. Select **Build NBA EDGE iOS unsigned IPA**.
@@ -17,6 +17,15 @@ This repository keeps the existing GitHub Pages website and Supabase backend. Th
 4. Download the `NBA-EDGE-unsigned-IPA` artifact.
 
 The output is unsigned and is not directly installable by iOS as-is. It must be signed with an Apple development identity before installing on a device. A free Apple ID can be used for personal development signing with limitations; TestFlight/App Store distribution requires Apple Developer Program membership.
+
+## Build for Android
+
+1. Open the repository's **Actions** tab.
+2. Select **Build NBA EDGE Android APK**.
+3. Choose **Run workflow** on the branch to build.
+4. Download the `NBA-EDGE-Android-debug-APK` artifact.
+
+The debug APK is signed with the Android debug key and can be installed manually on a test device after allowing installation from that source. It is for testing, not a Play Store release.
 
 ## iOS authentication callback
 
@@ -32,5 +41,7 @@ The website continues to use its existing HTTPS callback URL. Do not replace or 
 
 - This first pipeline creates an unsigned build artifact only; it does not claim to install or sign the app.
 - Bundle identifier is currently `com.wangjin.nbaedge`; confirm/change it before provisioning or public distribution.
-- Native icon, deep links for email/password recovery, and real-device QA are follow-up tasks.
+- The app handles the Supabase custom-scheme callback for email confirmation and password recovery. The redirect URL must still be allowlisted in the Supabase dashboard before real-device auth testing.
+- Branded native icons, signed iOS distribution, and real-device QA remain follow-up tasks.
+- Android debug builds are installable test builds; a production Play Store release needs a separately signed release bundle.
 - The production website workflow and existing backend are not modified by this iOS workflow.
