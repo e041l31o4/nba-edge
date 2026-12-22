@@ -607,9 +607,14 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   const historicalGame = taiwanDate(new Date(game.date)) < taiwanDate()
   const hasTopLevelArchivedMarkets = historicalGame && !!(savedPrediction.moneylinePick||savedPrediction.spreadPick||savedPrediction.totalPick||savedPrediction.moneylineLean||savedPrediction.spreadLean||savedPrediction.totalLean)
   const hasFrozenSnapshot=(!!snapshot&&Object.keys(snapshot).length>0)||hasTopLevelArchivedMarkets
-  // A user-confirmed immutable member unique pick must remain visible even when
-  // the wider three-market snapshot is marked unverified. Do not replace or recalculate market analysis.
-  const hasFrozenUniqueRecommendation=!!savedPrediction&&!!getFrozenUniqueRecommendation(savedPrediction,historicalGame)
+  // A recovered member pick remains visible, but is explicitly labelled as reconstructed rather than a captured 21:00 snapshot.
+  const recoveredMemberRecommendation=typeof savedPrediction.settlement?.uniqueRecommendation?.source==='string'&&savedPrediction.settlement.uniqueRecommendation.source.includes('last complete pre-cutoff analysis history')
+  const frozenRecommendation=(done||useSaved)&&(savedPrediction.stage==='official'||recoveredMemberRecommendation)
+   ? getFrozenUniqueRecommendation(savedPrediction,true)
+   : null
+  const archivedMarket=frozenRecommendation?.market
+  const archivedPick=frozenRecommendation?.pick
+  const hasFrozenUniqueRecommendation=!!frozenRecommendation
   if ((done||useSaved) && !recoveredDraft && (!savedPrediction||(savedPrediction.stage!=='official'&&!recoveredMemberRecommendation)||!hasFrozenSnapshot||((snapshot?.marketDataVerified===false||snapshot?.analysisDataVerified===false)&&!hasFrozenUniqueRecommendation))) return undefined
   const moneyline=(recoveredDraft?(storedDraftData?.moneylineLean??savedPrediction.moneylineLean??savedPrediction.moneylinePick):(done||useSaved)?(snapshot?.moneylinePick??snapshot?.moneylineLean??(historicalGame?(savedPrediction.moneylinePick??savedPrediction.moneylineLean):undefined)):(snapshot?.moneylinePick??savedPrediction.moneylinePick??snapshot?.moneylineLean??savedPrediction.moneylineLean)) as NonNullable<PredictionRecord['moneylinePick']>|undefined
   const spread=(recoveredDraft?(storedDraftData?.spreadLean??savedPrediction.spreadLean??savedPrediction.spreadPick):(done||useSaved)?(snapshot?.spreadPick??snapshot?.spreadLean??(historicalGame?(savedPrediction.spreadPick??savedPrediction.spreadLean):undefined)):(snapshot?.spreadPick??savedPrediction.spreadPick??snapshot?.spreadLean??savedPrediction.spreadLean)) as NonNullable<PredictionRecord['spreadPick']>|undefined
@@ -626,12 +631,6 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
    ...(spread ? [{market:'讓分', key:'spread' as const, label:spread.side+' '+(spread.line>0?'+':'')+spread.line, pick:spread}] : []),
    ...(total ? [{market:'大小分', key:'totals' as const, label:(/over|大/i.test(total.side)?'大 ':'小 ')+total.line, pick:total}] : [])
   ]).filter(x=>typeof x.pick.probability==='number'&&Number.isFinite(x.pick.probability))
-  const frozenRecommendation=(done||useSaved)&&savedPrediction?.stage==='official'
-   ? getFrozenUniqueRecommendation(savedPrediction,true)
-   : null
-  const archivedMarket=frozenRecommendation?.market
-  const archivedPick=frozenRecommendation?.pick
-  const recoveredMemberRecommendation=typeof frozenRecommendation?.source==='string'&&frozenRecommendation.source.includes('last complete pre-cutoff analysis history')
   const rankedCandidates=candidates.sort((a,b)=>(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity)||(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity))
   const selected=archivedPick&&archivedMarket
    ? {market:archivedMarket==='moneyline'?'不讓分':archivedMarket==='spread'?'讓分':'大小分',key:archivedMarket,label:archivedMarket==='spread'?archivedPick.side+' '+(archivedPick.line>0?'+':'')+archivedPick.line:archivedMarket==='totals'?((/over|大/i.test(archivedPick.side)?'大 ':'小 ')+archivedPick.line):archivedPick.side,pick:archivedPick}
