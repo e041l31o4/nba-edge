@@ -419,7 +419,7 @@ const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamM
  const repairTeams=[repairAbbr(game.home),repairAbbr(game.away)]
  const forceWolvesGrizzlies=repairDay&&repairTeams.includes('MIN')&&repairTeams.includes('MEM')
  const forceKnicksGame=repairDay&&repairTeams.some(x=>x==='NY'||x==='NYK')
- const recoveredPreCutoffRecord=typeof savedPrediction?.settlement?.uniqueRecommendation?.source==='string'&&savedPrediction.settlement.uniqueRecommendation.source.includes('last complete pre-cutoff analysis history')
+ const recoveredPreCutoffRecord=typeof savedPrediction?.settlement?.uniqueRecommendation?.source==='string'&&(savedPrediction.settlement.uniqueRecommendation.source.includes('last complete pre-cutoff analysis history')||savedPrediction.settlement.uniqueRecommendation.source.includes('manual display correction confirmed by user'))
  const useSaved=!!savedPrediction&&(savedPrediction.stage==='official'||recoveredPreCutoffRecord||forceWolvesGrizzlies||forceKnicksGame)
  const usePreliminary=!done&&!useSaved&&savedPrediction?.analysisStatus==='preliminary'
  const useFrozenDraftForFinal=done&&savedPrediction?.stage==='draft'&&savedPrediction.analysisStatus==='preliminary'
@@ -608,7 +608,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   const hasTopLevelArchivedMarkets = historicalGame && !!(savedPrediction.moneylinePick||savedPrediction.spreadPick||savedPrediction.totalPick||savedPrediction.moneylineLean||savedPrediction.spreadLean||savedPrediction.totalLean)
   const hasFrozenSnapshot=(!!snapshot&&Object.keys(snapshot).length>0)||hasTopLevelArchivedMarkets
   // A recovered member pick remains visible, but is explicitly labelled as reconstructed rather than a captured 21:00 snapshot.
-  const recoveredMemberRecommendation=typeof savedPrediction.settlement?.uniqueRecommendation?.source==='string'&&savedPrediction.settlement.uniqueRecommendation.source.includes('last complete pre-cutoff analysis history')
+  const recoveredMemberRecommendation=typeof savedPrediction.settlement?.uniqueRecommendation?.source==='string'&&(savedPrediction.settlement.uniqueRecommendation.source.includes('last complete pre-cutoff analysis history')||savedPrediction.settlement.uniqueRecommendation.source.includes('manual display correction confirmed by user'))
   const frozenRecommendation=(done||useSaved)&&(savedPrediction.stage==='official'||recoveredMemberRecommendation)
    ? getFrozenUniqueRecommendation(savedPrediction,true)
    : null
