@@ -81,11 +81,14 @@ export function getFrozenUniqueRecommendation(record: PredictionRecord, allowHis
   if (!allowHistoricalFallback) return null
   // Legacy official rows before the explicit uniqueRecommendation field was added
   // stored the frozen market directions either in finalSnapshot or on the official row.
+  // Legacy fallback may recover only an explicitly stored formal market pick.
+  // Analysis leans are not official recommendations and must never be promoted
+  // into a member-facing unique pick after the game has finished.
   const candidates: FrozenUniqueRecommendation[] = [
-    { market: 'moneyline', pick: (record.moneylinePick ?? snapshot.moneylinePick ?? record.moneylineLean ?? snapshot.moneylineLean) as FrozenUniqueRecommendation['pick'] },
-    { market: 'spread', pick: (record.spreadPick ?? snapshot.spreadPick ?? record.openingSnapshot?.spreadPick ?? record.spreadLean ?? snapshot.spreadLean) as FrozenUniqueRecommendation['pick'] },
-    { market: 'totals', pick: (record.totalPick ?? snapshot.totalPick ?? record.totalLean ?? snapshot.totalLean) as FrozenUniqueRecommendation['pick'] }
-  ].filter((item): item is FrozenUniqueRecommendation => !!item.pick && typeof item.pick.side === 'string' && typeof item.pick.line === 'number' && typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability))
+    { market: 'moneyline', pick: (record.moneylinePick ?? snapshot.moneylinePick) as FrozenUniqueRecommendation['pick'] },
+    { market: 'spread', pick: (record.spreadPick ?? snapshot.spreadPick ?? record.openingSnapshot?.spreadPick) as FrozenUniqueRecommendation['pick'] },
+    { market: 'totals', pick: (record.totalPick ?? snapshot.totalPick) as FrozenUniqueRecommendation['pick'] }
+  ].filter((item): item is FrozenUniqueRecommendation => !!item.pick && typeof item.pick.side === 'string' && typeof item.pick.line === 'number' && typeof item.pick.probability === 'number' && Number.isFinite(item.pick.probability) && typeof item.pick.ev === 'number' && Number.isFinite(item.pick.ev) && item.pick.probability >= 0.54 && item.pick.ev >= 0.025)
   candidates.sort((a,b) => (b.pick.probability ?? -Infinity) - (a.pick.probability ?? -Infinity) ||
     (b.pick.ev ?? -Infinity) - (a.pick.ev ?? -Infinity))
   return candidates[0] ? settleHistorical(candidates[0]) : null
