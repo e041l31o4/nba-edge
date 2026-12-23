@@ -227,10 +227,13 @@ const makeMarketPicks=(event:any,prediction:any)=>{
     method:'All three highest-probability analysis directions must each reach 52%; chronological holdout validation showed improved 3/3 and at-least-2/3 rates on the probability-first direction set. This gate does not replace market-specific EV or readiness requirements.'
   }
   const commonRiskReady=prediction.confidence!=='低'&&(prediction.injuryRisk==='低'||prediction.injuryRisk==='中等')
+  // Each market is qualified independently. The legacy game-level gate required
+  // all three unrelated directions to clear 52%, which incorrectly suppressed a
+  // strong moneyline even when that market alone cleared probability, EV and risk.
   const recommendationReadiness={
-    moneyline:commonRiskReady&&gameLevelQualityGate.passed&&marketErrorCalibration?.moneylineRecommendationReady===true,
-    spread:commonRiskReady&&gameLevelQualityGate.passed&&marketErrorCalibration?.spreadRecommendationReady===true,
-    total:commonRiskReady&&gameLevelQualityGate.passed&&marketErrorCalibration?.totalsRecommendationReady===true
+    moneyline:commonRiskReady&&marketErrorCalibration?.moneylineRecommendationReady===true,
+    spread:commonRiskReady&&marketErrorCalibration?.spreadRecommendationReady===true,
+    total:commonRiskReady&&marketErrorCalibration?.totalsRecommendationReady===true
   }
   const qualifies=(candidate:{probability:number;ev:number}|undefined,marketReady:boolean)=>marketReady&&!!candidate&&candidate.probability>=0.54&&candidate.ev>=0.025
   const moneylinePick=qualifies(moneylineProbabilityPick,recommendationReadiness.moneyline)?moneylineProbabilityPick:undefined
@@ -247,6 +250,15 @@ const makeMarketPicks=(event:any,prediction:any)=>{
     ...(totalPick?{totalPick}:{})
   }
 }
+const selectOfficialUniqueRecommendation=(markets:{moneylinePick?:MarketPick;spreadPick?:MarketPick;totalPick?:MarketPick})=>{
+  const candidates=[
+    ...(markets.moneylinePick?[{market:'moneyline' as const,pick:markets.moneylinePick}]:[]),
+    ...(markets.spreadPick?[{market:'spread' as const,pick:markets.spreadPick}]:[]),
+    ...(markets.totalPick?[{market:'totals' as const,pick:markets.totalPick}]:[])
+  ].filter(item=>Number.isFinite(item.pick.probability)&&Number.isFinite(item.pick.ev))
+  candidates.sort((a,b)=>(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity)||(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity))
+  return candidates[0]?{...candidates[0],source:'21:00 official market-specific qualification'}:null
+}
 const freezePredictionSnapshot=(row:Row)=>{
   const analysisHistory=[...(row.analysisChangeHistory??[])].reverse()
   const marketHistory=[...(row.marketChangeHistory??[])].reverse()
@@ -258,7 +270,7 @@ const freezePredictionSnapshot=(row:Row)=>{
   const moneylineLean=row.moneylineLean??row.openingSnapshot?.moneylineLean as MarketPick|undefined??historyValue('moneylineLean') as MarketPick|undefined
   const spreadLean=row.spreadLean??spreadPick??row.openingSnapshot?.spreadLean as MarketPick|undefined??historyValue('spreadLean') as MarketPick|undefined
   const totalLean=row.totalLean??totalPick??row.openingSnapshot?.totalLean as MarketPick|undefined??historyValue('totalLean') as MarketPick|undefined
-  return {homeWin:row.homeWin,awayWin:row.awayWin,gameLevelQualityGate:row.gameLevelQualityGate??null,projectedMargin:row.projectedMargin,projectedTotal:row.projectedTotal,moneylineLean:moneylineLean??null,moneylinePick:moneylinePick??null,spreadLean:spreadLean??null,totalLean:totalLean??null,spreadPick:spreadPick??null,totalPick:totalPick??null,paceAdjustment:row.paceAdjustment??null,totalTrend:row.totalTrend??null,totalStdDev:row.totalStdDev??null,homeInjuryImpact:row.homeInjuryImpact??null,awayInjuryImpact:row.awayInjuryImpact??null,injuryRisk:row.injuryRisk??null,confirmedAt:row.lockedAt??now.toISOString()}
+  return {homeWin:row.homeWin,awayWin:row.awayWin,gameLevelQualityGate:row.gameLevelQualityGate??null,projectedMargin:row.projectedMargin,projectedTotal:row.projectedTotal,moneylineLean:moneylineLean??null,moneylinePick:moneylinePick??null,spreadLean:spreadLean??null,totalLean:totalLean??null,spreadPick:spreadPick??null,totalPick:totalPick??null,uniqueRecommendation:selectOfficialUniqueRecommendation({moneylinePick,spreadPick,totalPick}),paceAdjustment:row.paceAdjustment??null,totalTrend:row.totalTrend??null,totalStdDev:row.totalStdDev??null,homeInjuryImpact:row.homeInjuryImpact??null,awayInjuryImpact:row.awayInjuryImpact??null,injuryRisk:row.injuryRisk??null,confirmedAt:row.lockedAt??now.toISOString()}
 }
 const ensureFinalSnapshot=(row:Row)=>{
   // Never reconstruct a missing 21:00 snapshot from current fields or edit history.
@@ -276,6 +288,7 @@ const createOfficialFreezeSnapshot=(row:Row,marketDataVerified:boolean,analysisD
     moneylineLean:row.moneylineLean??null,moneylinePick:row.moneylinePick??null,
     spreadLean:row.spreadLean??null,spreadPick:row.spreadPick??null,
     totalLean:row.totalLean??null,totalPick:row.totalPick??null,
+    uniqueRecommendation:selectOfficialUniqueRecommendation({moneylinePick:row.moneylinePick,spreadPick:row.spreadPick,totalPick:row.totalPick}),
     paceAdjustment:row.paceAdjustment??null,totalTrend:row.totalTrend??null,totalStdDev:row.totalStdDev??null,
     homeInjuryImpact:row.homeInjuryImpact??null,awayInjuryImpact:row.awayInjuryImpact??null,
     injuryRisk:row.injuryRisk??null,confidence:row.confidence??null,
@@ -683,7 +696,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
       existing.refreshedAt=now.toISOString(); refreshed++
       if(forcedOfficialReview){
         existing.revisionHistory=[...(existing.revisionHistory??[]),{at:now.toISOString(),requestTag:forceReviewTag,reason:'依使用者明確要求，針對明日賽事於原 21:00 封存後執行一次完整重檢；保留原封存快照供追溯',previousSnapshot:priorOfficialSnapshot??{}}].slice(-20)
-        existing.finalSnapshot={homeWin:rolling.homeWin,awayWin:rolling.awayWin,projectedMargin:rolling.projectedMargin,projectedTotal:rolling.projectedTotal,moneylineLean:reviewedMarkets.moneylineLean??null,gameLevelQualityGate:reviewedMarkets.gameLevelQualityGate??null,moneylinePick:reviewedMarkets.moneylinePick??null,spreadLean:reviewedMarkets.spreadLean??null,totalLean:reviewedMarkets.totalLean??null,spreadPick:reviewedMarkets.spreadPick??null,totalPick:reviewedMarkets.totalPick??null,paceAdjustment:rolling.paceAdjustment??null,totalTrend:rolling.totalTrend??null,totalStdDev:rolling.totalStdDev??null,homeInjuryImpact:rolling.homeInjuryImpact??null,awayInjuryImpact:rolling.awayInjuryImpact??null,injuryRisk:rolling.injuryRisk??null,confirmedAt:now.toISOString()}
+        existing.finalSnapshot={homeWin:rolling.homeWin,awayWin:rolling.awayWin,projectedMargin:rolling.projectedMargin,projectedTotal:rolling.projectedTotal,moneylineLean:reviewedMarkets.moneylineLean??null,gameLevelQualityGate:reviewedMarkets.gameLevelQualityGate??null,moneylinePick:reviewedMarkets.moneylinePick??null,spreadLean:reviewedMarkets.spreadLean??null,totalLean:reviewedMarkets.totalLean??null,spreadPick:reviewedMarkets.spreadPick??null,totalPick:reviewedMarkets.totalPick??null,uniqueRecommendation:selectOfficialUniqueRecommendation({moneylinePick:reviewedMarkets.moneylinePick,spreadPick:reviewedMarkets.spreadPick,totalPick:reviewedMarkets.totalPick}),paceAdjustment:rolling.paceAdjustment??null,totalTrend:rolling.totalTrend??null,totalStdDev:rolling.totalStdDev??null,homeInjuryImpact:rolling.homeInjuryImpact??null,awayInjuryImpact:rolling.awayInjuryImpact??null,injuryRisk:rolling.injuryRisk??null,confirmedAt:now.toISOString()}
         existing.stage='official'; existing.analysisStatus='final'; existing.finalAt=now.toISOString(); existing.finalizedAt=now.toISOString()
         console.log('NBA_EDGE_FORCED_OFFICIAL_REVIEW:',JSON.stringify({date:forceReviewDate,gameId:id,home:existing.home,away:existing.away,requestTag:forceReviewTag,previousSnapshotPreserved:true}))
       }
@@ -714,7 +727,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
   const stage:Row['stage']=isWithinFinalFreezeWindow(event.date)?'official':'draft'
   const markets=makeMarketPicks(event,prediction)
   const hasOpeningMarket=(oddsPayload?.games??[]).some(g=>g.home_team.toLowerCase()===String(h.team?.name??h.team?.displayName??'').toLowerCase()&&g.away_team.toLowerCase()===String(a.team?.name??a.team?.displayName??'').toLowerCase()&&(g.bookmakers??[]).some(b=>(b.markets??[]).some(m=>(m.outcomes??[]).length>0)))
-   const row:Row={gameId:id,date:event.date,home:game.home.abbreviation,away:game.away.abbreviation,analysisStatus:stage==='official'?'final':'preliminary',preliminaryAt:now.toISOString(),openingSnapshot:{homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,moneylineLean:markets.moneylineLean??null,moneylinePick:markets.moneylinePick??null,spreadLean:markets.spreadLean??null,totalLean:markets.totalLean??null,spreadPick:markets.spreadPick??null,totalPick:markets.totalPick??null,capturedAt:now.toISOString()},...(stage==='official'?{finalAt:now.toISOString(),finalSnapshot:{homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,moneylineLean:markets.moneylineLean??null,moneylinePick:markets.moneylinePick??null,spreadLean:markets.spreadLean??null,totalLean:markets.totalLean??null,spreadPick:markets.spreadPick??null,totalPick:markets.totalPick??null,confirmedAt:now.toISOString(),freezeTaiwanDate:getFinalReviewCutoffAt(event.date)?.date??null,freezeCutoffAt:getFinalReviewCutoffAt(event.date)?.at??null,freezePolicy:'taiwan-21:00-pre-game-day',marketDataVerified:oddsRefreshSucceeded,analysisDataVerified:analysisRefreshSucceeded}}:{}),homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,...markets,paceAdjustment:prediction.paceAdjustment,totalTrend:prediction.totalTrend,totalStdDev:prediction.totalStdDev,homeInjuryImpact:prediction.homeInjuryImpact,awayInjuryImpact:prediction.awayInjuryImpact,injuryRisk:prediction.injuryRisk,confidence:prediction.confidence,marketRecommendationReadiness:markets.recommendationReadiness??{moneyline:false,spread:false,total:false},moneylineLean:markets.moneylineLean,moneylinePick:markets.moneylinePick,spreadLean:markets.spreadLean,totalLean:markets.totalLean,modelVersion:ACTIVE_MODEL_TAG,stage,capturedAt:now.toISOString(),...(stage==='official'?{lockedAt:now.toISOString(),finalizedAt:now.toISOString()}:{})}
+   const row:Row={gameId:id,date:event.date,home:game.home.abbreviation,away:game.away.abbreviation,analysisStatus:stage==='official'?'final':'preliminary',preliminaryAt:now.toISOString(),openingSnapshot:{homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,moneylineLean:markets.moneylineLean??null,moneylinePick:markets.moneylinePick??null,spreadLean:markets.spreadLean??null,totalLean:markets.totalLean??null,spreadPick:markets.spreadPick??null,totalPick:markets.totalPick??null,capturedAt:now.toISOString()},...(stage==='official'?{finalAt:now.toISOString(),finalSnapshot:{homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,moneylineLean:markets.moneylineLean??null,moneylinePick:markets.moneylinePick??null,spreadLean:markets.spreadLean??null,totalLean:markets.totalLean??null,spreadPick:markets.spreadPick??null,totalPick:markets.totalPick??null,uniqueRecommendation:selectOfficialUniqueRecommendation({moneylinePick:markets.moneylinePick,spreadPick:markets.spreadPick,totalPick:markets.totalPick}),confirmedAt:now.toISOString(),freezeTaiwanDate:getFinalReviewCutoffAt(event.date)?.date??null,freezeCutoffAt:getFinalReviewCutoffAt(event.date)?.at??null,freezePolicy:'taiwan-21:00-pre-game-day',marketDataVerified:oddsRefreshSucceeded,analysisDataVerified:analysisRefreshSucceeded}}:{}),homeWin:prediction.homeWin,awayWin:prediction.awayWin,projectedMargin:prediction.projectedMargin,projectedTotal:prediction.projectedTotal,...markets,paceAdjustment:prediction.paceAdjustment,totalTrend:prediction.totalTrend,totalStdDev:prediction.totalStdDev,homeInjuryImpact:prediction.homeInjuryImpact,awayInjuryImpact:prediction.awayInjuryImpact,injuryRisk:prediction.injuryRisk,confidence:prediction.confidence,marketRecommendationReadiness:markets.recommendationReadiness??{moneyline:false,spread:false,total:false},moneylineLean:markets.moneylineLean,moneylinePick:markets.moneylinePick,spreadLean:markets.spreadLean,totalLean:markets.totalLean,modelVersion:ACTIVE_MODEL_TAG,stage,capturedAt:now.toISOString(),...(stage==='official'?{lockedAt:now.toISOString(),finalizedAt:now.toISOString()}:{})}
   if (existing) {
     Object.assign(existing,row)
     if (stage==='official') added++
