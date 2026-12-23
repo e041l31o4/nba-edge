@@ -1,6 +1,7 @@
 // Keep the postgame report grading test in the ledger workflow before each sync.
 import { strict as assert } from 'node:assert'
 import { buildDailySettlementReport } from '../src/dailySettlement'
+import { getFrozenUniqueRecommendation, type PredictionRecord } from '../src/predictionLedger'
 import { summarizeTotalDirections, type PredictionRecord } from '../src/predictionLedger'
 
 const date='20261121'
@@ -50,5 +51,21 @@ const directionRecords = [
 const totalsDirections = summarizeTotalDirections(directionRecords)
 assert.deepEqual([totalsDirections.wins,totalsDirections.losses,totalsDirections.pushes],[3,0,1])
 assert.equal(totalsDirections.decided,3)
+
+
+// A model lean must never be upgraded into a formal/unique recommendation.
+// Only a frozen, qualified formal pick (or an explicit frozen unique pick) may be shown.
+const leanOnly = {
+  gameId:'lean-only',date:'2026-12-22T12:00:00Z',home:'WAS',away:'TOR',
+  homeWin:0.295,awayWin:0.705,projectedMargin:-4,projectedTotal:220,
+  moneylineLean:{side:'Toronto Raptors',teamSide:'away' as const,line:0,probability:0.705,ev:0.184},
+  finalSnapshot:{moneylineLean:{side:'Toronto Raptors',teamSide:'away' as const,line:0,probability:0.705,ev:0.184}},
+  stage:'official' as const,capturedAt:'2026-12-22T13:00:00Z'
+} as PredictionRecord
+assert.equal(getFrozenUniqueRecommendation(leanOnly,true),null)
+const qualifiedMoneyline = {...leanOnly,moneylinePick:{side:'Toronto Raptors',teamSide:'away' as const,line:0,probability:0.705,ev:0.184},finalSnapshot:{...leanOnly.finalSnapshot,moneylinePick:{side:'Toronto Raptors',teamSide:'away' as const,line:0,probability:0.705,ev:0.184}}}
+assert.equal(getFrozenUniqueRecommendation(qualifiedMoneyline,true)?.market,'moneyline')
+const explicitUnique = {...leanOnly,finalSnapshot:{...leanOnly.finalSnapshot,uniqueRecommendation:{market:'moneyline' as const,pick:{side:'Toronto Raptors',teamSide:'away' as const,line:0,probability:0.705,ev:0.184},source:'21:00 official market-specific qualification'}}}
+assert.equal(getFrozenUniqueRecommendation(explicitUnique,true)?.market,'moneyline')
 
 console.log('Daily settlement report tests passed.')
