@@ -145,7 +145,9 @@ async def read_page(target_date):
             user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
         await page.set_extra_http_headers({"Referer":"https://www.playsport.cc/","Accept-Language":"zh-TW,zh;q=0.9,en;q=0.8"})
         await page.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
-        response = await page.goto(BASE,wait_until="domcontentloaded",timeout=45000)
+        # The default PlaySport page shows today, not the target slate. Select tomorrow explicitly for the next Taiwan game date.
+        page_url = BASE + ("&gameday=tomorrow" if target_date == dt.datetime.now(TAIPEI).date() + dt.timedelta(days=1) else "")
+        response = await page.goto(page_url,wait_until="domcontentloaded",timeout=45000)
         try:
             await page.wait_for_load_state("networkidle",timeout=10000)
         except Exception:
