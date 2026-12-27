@@ -27,7 +27,7 @@ export function marketFor(game: Game, odds: OddsRecord | null) {
   const matchesTeam=(source:string,team:Team)=>{const normalize=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,'');const a=normalize(source);const aliases=[team.name,team.displayName,team.abbreviation,team.displayName.split(' ').slice(-1)[0]].map(normalize).filter(x=>x.length>=2);return aliases.some(alias=>a===alias||a.includes(alias)||alias.includes(a))};
   const found = odds?.games.find(g => matchesTeam(g.home_team,game.home) && matchesTeam(g.away_team,game.away) && Number.isFinite(Date.parse(g.commence_time)) && Math.abs(Date.parse(g.commence_time)-gameStart)<60_000)
   if (!found) return null
-  const books = (found.bookmakers ?? []).filter(b => b.title.includes('玩運彩「運彩盤」欄位'))
+  const books = (found.bookmakers ?? []).filter(b => b.title.includes('玩運彩「運彩盤」欄位') || b.title.includes('國際盤（使用者提供）'))
   const spread = books.flatMap(b => b.markets.filter(m => m.key === 'spreads').flatMap(m => m.outcomes.map(o => ({ book: b.title, name: o.name, point: o.point, price: o.price }))))
   const total = books.flatMap(b => b.markets.filter(m => m.key === 'totals').flatMap(m => m.outcomes.map(o => ({ book: b.title, name: o.name, point: o.point, price: o.price }))))
   return { spread, total, bookCount: books.length }
