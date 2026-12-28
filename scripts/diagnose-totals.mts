@@ -1,3 +1,4 @@
+// Freeze re-run trigger 2026-12-28 21:13 Asia/Taipei: 21:00 scheduled run missed; re-executing per owner instruction (actual timestamp, no backdating, model untouched).
 import { readFile } from 'node:fs/promises'
 import { analyzeMatch, coverProbability, totalProbability, decimalExpectedValue, type TeamFormData, type InjuryData, type TeamMetricsData, type ProbabilityCalibrator } from '../src/model'
 
