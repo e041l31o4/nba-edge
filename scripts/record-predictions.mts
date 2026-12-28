@@ -784,12 +784,20 @@ for(const row of rows){
     return undefined
   }
   const snapshotPick=(market:'spread'|'total'):MarketPick|undefined=>{
-    const snaps=oddsSnapshots.filter(s=>String(s.gameId)===String(row.gameId)&&Date.parse(s.capturedAt)<tipoff&&s.phase!=='live')
+    const byId=oddsSnapshots.filter(s=>String(s.gameId)===String(row.gameId)&&Date.parse(s.capturedAt)<tipoff&&s.phase!=='live')
+    const byCommence=oddsSnapshots.filter(s=>Math.abs(Date.parse(s.commence_time)-tipoff)<60_000&&Date.parse(s.capturedAt)<tipoff&&s.phase!=='live')
+    const snaps=(byId.length?byId:(new Set(byCommence.map(s=>String(s.gameId))).size===1?byCommence:[]))
       .sort((a,b)=>Date.parse(a.capturedAt)-Date.parse(b.capturedAt))
     const preferred=snaps.filter(s=>!Number.isFinite(cutoffMs)||Date.parse(s.capturedAt)<=cutoffMs)
-    const snap=(preferred.length?preferred:snaps).at(-1)
-    if(!snap)return undefined
-    const books=(snap.bookmakers??[]).filter((b:any)=>String(b.title).includes('台灣運彩')&&String(b.title).includes('玩運彩'))
+    const retained=(oddsPayload?.games??[]).find((g:any)=>String(g.id)===String(row.gameId))
+    const snap=(preferred.length?preferred:snaps).at(-1)??(retained?{...retained,capturedAt:oddsPayload?.updatedAt,phase:'retained-odds'}:undefined)
+    if(!snap){
+      console.log('NBA_EDGE_RECOVERY_NO_SNAPSHOT:',JSON.stringify({gameId:row.gameId,date:row.date,away:row.away,home:row.home,market,oddsSnapshots:oddsSnapshots.length,analysisHistory:(row.analysisChangeHistory??[]).length,marketHistory:(row.marketChangeHistory??[]).length}))
+      return undefined
+    }
+    const allBooks=(snap.bookmakers??[]) as any[]
+    const playSportBooks=allBooks.filter((b:any)=>String(b.title).includes('玩運彩')||String(b.title).toLowerCase().includes('playsport'))
+    const books=playSportBooks.length?playSportBooks:allBooks
     const normalize=(value:string)=>String(value??'').toLowerCase().replace(/[^a-z]/g,'')
     const matches=(name:string,target:string)=>{const n=normalize(name),t=normalize(target);return !!n&&!!t&&(n===t||n.includes(t)||t.includes(n))}
     if(market==='spread'){
