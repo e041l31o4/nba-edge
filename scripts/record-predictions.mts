@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { analyzeMatch, coverProbability, totalProbability, decimalExpectedValue, TOTAL_PROJECTION_CALIBRATION, type TeamFormData, type InjuryData, type TeamMetricsData, type ProbabilityCalibrator, type MarketErrorCalibration } from '../src/model'
 
 type MarketPick = { side:string; teamSide?:'home'|'away'; line:number; price?:number; probability?:number; ev?:number; result?:'win'|'loss'|'push'|'ungraded' }
-type Row = { gameId:string; date:string; home:string; away:string; homeWin:number; awayWin:number; projectedMargin:number; projectedTotal:number; moneylineLean?:MarketPick; moneylinePick?:MarketPick; spreadLean?:MarketPick; totalLean?:MarketPick; spreadPick?:MarketPick; totalPick?:MarketPick; latestMarketReview?:{moneylinePick?:MarketPick;spreadPick?:MarketPick;totalPick?:MarketPick;updatedAt:string}; marketChangeHistory?:Array<{at:string;market:'moneyline'|'spread'|'total';from?:MarketPick;to?:MarketPick;reason:string}>; analysisChangeHistory?:Array<{at:string;changedFields:string[];from:Record<string,unknown>;to:Record<string,unknown>;reason:string}>; paceAdjustment?:number; totalTrend?:number|null; totalStdDev?:number; homeInjuryImpact?:number; awayInjuryImpact?:number; injuryRisk?:string; confidence?:'低'|'中'|'高'; marketRecommendationReadiness?:{moneyline:boolean;spread:boolean;total:boolean}; modelVersion?:string; stage?:'draft'|'official'; analysisStatus?:'draft'|'preliminary'|'final'; preliminaryAt?:string; finalAt?:string; openingSnapshot?:Record<string,unknown>; finalSnapshot?:Record<string,unknown>; capturedAt:string; lockedAt?:string; actualHome?:number; actualAway?:number; settledAt?:string; recoverySource?:string; revisionHistory?:Array<{at:string;requestTag:string;reason:string;previousSnapshot:Record<string,unknown>}> }
+type Row = { gameId:string; date:string; home:string; away:string; homeWin:number; awayWin:number; projectedMargin:number; projectedTotal:number; moneylineLean?:MarketPick; moneylinePick?:MarketPick; spreadLean?:MarketPick; totalLean?:MarketPick; spreadPick?:MarketPick; totalPick?:MarketPick; latestMarketReview?:{moneylinePick?:MarketPick;spreadPick?:MarketPick;totalPick?:MarketPick;updatedAt:string}; marketChangeHistory?:Array<{at:string;market:'moneyline'|'spread'|'total';from?:MarketPick;to?:MarketPick;reason:string}>; analysisChangeHistory?:Array<{at:string;changedFields:string[];from:Record<string,unknown>;to:Record<string,unknown>;reason:string}>; paceAdjustment?:number; totalTrend?:number|null; totalStdDev?:number; homeInjuryImpact?:number; awayInjuryImpact?:number; injuryRisk?:string; confidence?:'低'|'中'|'高'; marketRecommendationReadiness?:{moneyline:boolean;spread:boolean;total:boolean}; modelVersion?:string; stage?:'draft'|'official'; analysisStatus?:'draft'|'preliminary'|'final'; preliminaryAt?:string; finalAt?:string; openingSnapshot?:Record<string,unknown>; finalSnapshot?:Record<string,unknown>; capturedAt:string; lockedAt?:string; actualHome?:number; actualAway?:number; settledAt?:string; recoverySource?:string; settlement?:Record<string,any>; revisionHistory?:Array<{at:string;requestTag:string;reason:string;previousSnapshot:Record<string,unknown>}> }
 const base = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'
 const readJson = async <T>(path:string):Promise<T|null> => { try { return JSON.parse(await readFile(path,'utf8')) as T } catch { return null } }
 const normalizeInjuryTeamKey=(value:string)=>{const key=(value??'').toUpperCase().trim();const aliases:Record<string,string>={GS:'GSW',SA:'SAS',NO:'NOP',NY:'NYK',UTAH:'UTA',PHO:'PHX',WSH:'WAS'};return aliases[key]??key}
@@ -748,6 +748,97 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
     rows.push(row); byId.set(id,row); added++
   }
 }
+// Recover settled three-market directions from pregame records when the 21:00
+// freeze snapshot missed a market (e.g. odds refresh failed at freeze time but
+// the directions/lines were recorded earlier that day). Sources, in order:
+// the row's own pre-tipoff analysis/market change history and opening snapshot,
+// then the timestamped PlaySport odds-history snapshots combined with the frozen
+// V2.5 projection. Nothing is recalculated from postgame information; the
+// projection and lines both predate tipoff, and recovery is labelled as such.
+const oddsHistoryText=await readFile('public/data/odds-history.jsonl','utf8').catch(()=>'')
+const oddsSnapshots=oddsHistoryText.split('\n').filter(Boolean).flatMap(line=>{try{return [JSON.parse(line) as any]}catch{return []}})
+let recoveredMarketLights=0
+for(const row of rows){
+  if(!row.settledAt||!Number.isFinite(row.actualHome)||!Number.isFinite(row.actualAway))continue
+  const tipoff=Date.parse(row.date)
+  if(!Number.isFinite(tipoff))continue
+  const cutoffMs=Date.parse(getFinalReviewCutoffAt(row.date)?.at??'')
+  const frozen=(row.finalSnapshot??{}) as Record<string,any>
+  const projectedMargin=Number(frozen.projectedMargin??row.projectedMargin)
+  const projectedTotal=Number(frozen.projectedTotal??row.projectedTotal)
+  const historyPick=(market:'spread'|'total'):MarketPick|undefined=>{
+    const leanKey=market==='spread'?'spreadLean':'totalLean'
+    const pickKey=market==='spread'?'spreadPick':'totalPick'
+    const entries=[...(row.analysisChangeHistory??[])].filter(e=>Date.parse(e.at)<tipoff).sort((a,b)=>a.at.localeCompare(b.at))
+    const marketEntries=[...(row.marketChangeHistory??[])].filter(e=>e.market===market&&Date.parse(e.at)<tipoff).sort((a,b)=>a.at.localeCompare(b.at))
+    const candidates:unknown[]=[
+      ...entries.flatMap(e=>[e.to?.[leanKey],e.to?.[pickKey],e.from?.[leanKey],e.from?.[pickKey]]),
+      ...marketEntries.flatMap(e=>[e.to,e.from]),
+      (row.openingSnapshot as any)?.[leanKey],(row.openingSnapshot as any)?.[pickKey],
+      row.latestMarketReview?.[pickKey as 'spreadPick'|'totalPick']
+    ]
+    for(const candidate of candidates.reverse()){
+      const pick=candidate as MarketPick|undefined
+      if(pick&&typeof pick.line==='number'&&Number.isFinite(pick.line)&&(market==='total'?['over','under'].includes(String(pick.side)):!!pick.side))return pick
+    }
+    return undefined
+  }
+  const snapshotPick=(market:'spread'|'total'):MarketPick|undefined=>{
+    const snaps=oddsSnapshots.filter(s=>String(s.gameId)===String(row.gameId)&&Date.parse(s.capturedAt)<tipoff&&s.phase!=='live')
+      .sort((a,b)=>Date.parse(a.capturedAt)-Date.parse(b.capturedAt))
+    const preferred=snaps.filter(s=>!Number.isFinite(cutoffMs)||Date.parse(s.capturedAt)<=cutoffMs)
+    const snap=(preferred.length?preferred:snaps).at(-1)
+    if(!snap)return undefined
+    const books=(snap.bookmakers??[]).filter((b:any)=>String(b.title).includes('台灣運彩')&&String(b.title).includes('玩運彩'))
+    const normalize=(value:string)=>String(value??'').toLowerCase().replace(/[^a-z]/g,'')
+    const matches=(name:string,target:string)=>{const n=normalize(name),t=normalize(target);return !!n&&!!t&&(n===t||n.includes(t)||t.includes(n))}
+    if(market==='spread'){
+      if(!Number.isFinite(projectedMargin))return undefined
+      const outcomes=books.flatMap((b:any)=>(b.markets??[]).filter((m:any)=>m.key==='spreads').flatMap((m:any)=>m.outcomes??[]))
+      const candidates=outcomes.flatMap((o:any)=>{
+        const isHome=matches(o.name,snap.home_team),isAway=matches(o.name,snap.away_team)
+        if((!isHome&&!isAway)||typeof o.point!=='number'||!Number.isFinite(o.price)||o.price<=1)return []
+        const probability=coverProbability(projectedMargin,o.point,isHome,marketErrorCalibration?.spreadValidated?marketErrorCalibration.marginStdDev:11.8,marketErrorCalibration?.spreadValidated?marketErrorCalibration.marginMean:0)
+        return [{side:o.name,teamSide:isHome?'home' as const:'away' as const,line:o.point,price:o.price,probability,ev:decimalExpectedValue(probability,o.price)}]
+      }).sort((a,b)=>b.probability-a.probability)
+      return candidates[0]
+    }
+    if(!Number.isFinite(projectedTotal))return undefined
+    const outcomes=books.flatMap((b:any)=>(b.markets??[]).filter((m:any)=>m.key==='totals').flatMap((m:any)=>m.outcomes??[]))
+    const candidates=outcomes.flatMap((o:any)=>{
+      const isOver=/over|大/i.test(String(o.name)),isUnder=/under|小/i.test(String(o.name))
+      if((!isOver&&!isUnder)||typeof o.point!=='number'||!Number.isFinite(o.price)||o.price<=1)return []
+      const probability=totalProbability(projectedTotal,o.point,isOver,TOTAL_PROJECTION_CALIBRATION.residualStdDev,TOTAL_PROJECTION_CALIBRATION.residualMean)
+      return [{side:isOver?'over':'under',line:o.point,price:o.price,probability,ev:decimalExpectedValue(probability,o.price)}]
+    }).sort((a,b)=>b.probability-a.probability)
+    return candidates[0]
+  }
+  for(const market of ['spread','total'] as const){
+    const leanKey=market==='spread'?'spreadLean':'totalLean'
+    const pickKey=market==='spread'?'spreadPick':'totalPick'
+    if(row[leanKey]||row[pickKey]||frozen[leanKey]||frozen[pickKey])continue
+    const recovered=historyPick(market)??snapshotPick(market)
+    if(!recovered)continue
+    row[leanKey]=recovered
+    recoveredMarketLights++
+    row.recoverySource=[row.recoverySource,'recovered-'+market+'-direction-from-pregame-record'].filter(Boolean).join(';')
+    console.log('NBA_EDGE_RECOVERED_MARKET_DIRECTION:',JSON.stringify({gameId:row.gameId,date:row.date,away:row.away,home:row.home,market,side:recovered.side,teamSide:recovered.teamSide??null,line:recovered.line,probability:recovered.probability??null,ev:recovered.ev??null}))
+  }
+  const hasUnique=!!frozen.uniqueRecommendation?.pick||!!row.settlement?.uniqueRecommendation?.pick
+  if(!hasUnique){
+    const candidates=[
+      ...(row.moneylinePick||row.moneylineLean?[{market:'moneyline' as const,pick:(row.moneylinePick??row.moneylineLean) as MarketPick}]:[]),
+      ...(row.spreadPick||row.spreadLean?[{market:'spread' as const,pick:(row.spreadPick??row.spreadLean) as MarketPick}]:[]),
+      ...(row.totalPick||row.totalLean?[{market:'totals' as const,pick:(row.totalPick??row.totalLean) as MarketPick}]:[])
+    ].filter(item=>Number.isFinite(item.pick.probability)&&Number.isFinite(item.pick.ev)&&(item.pick.probability??0)>=0.54&&(item.pick.ev??0)>=0.025)
+      .sort((a,b)=>(b.pick.ev??-Infinity)-(a.pick.ev??-Infinity)||(b.pick.probability??-Infinity)-(a.pick.probability??-Infinity))
+    if(candidates[0]){
+      row.settlement={...(row.settlement??{}),uniqueRecommendation:{...candidates[0],source:'recovered from pre-cutoff recorded three-market directions; freeze snapshot had no unique recommendation'}}
+      console.log('NBA_EDGE_RECOVERED_UNIQUE_RECOMMENDATION:',JSON.stringify({gameId:row.gameId,date:row.date,away:row.away,home:row.home,market:candidates[0].market,side:candidates[0].pick.side,line:candidates[0].pick.line}))
+    }
+  }
+}
+console.log('NBA_EDGE_RECOVERED_MARKET_LIGHTS:',recoveredMarketLights)
 // Backfill market outcomes whenever a final score already exists.
 // This is essential when a pregame pick is recovered after the game was previously settled.
 let regraded=0
