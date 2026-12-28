@@ -1,5 +1,6 @@
 name: NBA EDGE daily refresh, 21:00 freeze, and live settlement
 # Manual refresh trigger: 2026-12-28 Taiwan time; preserve V2.5 and PlaySport-only odds policy.
+# Replay verified 2026-12-29 PlaySport snapshot from Supabase cache after runner-side HTTP 403.
 # NBA EDGE fixed daily operating policy (Asia/Taipei):
 # - 13:00: refresh PlaySport/Taiwan Sports Lottery odds and analysis data; update ML, spread, and total preliminary directions.
 # - 21:00: perform the final pregame review and create the immutable official snapshot for the next Taiwan game slate.
