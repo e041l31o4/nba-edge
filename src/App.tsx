@@ -393,8 +393,10 @@ function DailySettlementReport({games,records,date}:{games:Game[];records:Predic
 }
 const GameCard = memo(function GameCard({game, odds, teamForm, injuryData, teamMetrics, calibrator, marketErrorCalibration, savedPrediction, ledgerStatus, showFullMarketsGrid, canSeeFullMarkets, onClick}:{game:Game;odds:OddsRecord|null;teamForm:TeamFormData|null;injuryData:InjuryData|null;teamMetrics:TeamMetricsData|null;calibrator:ProbabilityCalibrator|null;marketErrorCalibration:MarketErrorCalibration|null;savedPrediction?:PredictionRecord;ledgerStatus:'loading'|'ready'|'error';isAdmin:boolean;showFullMarketsGrid:boolean;canSeeFullMarkets:boolean;onClick:()=>void}) {
  const done=game.status.toLowerCase().includes('final')
- const hasScore=game.home.score!==undefined&&game.away.score!==undefined&&game.home.score!==''&&game.away.score!==''
- const live=!done&&hasScore
+ // ESPN reports a 0 score for scheduled games too; only an explicit
+ // in-progress status may label a card LIVE, never the mere presence of a score.
+ const live=/in_progress|halftime|end_period/.test(game.status.toLowerCase())
+ const hasScore=(done||live)&&game.home.score!==undefined&&game.away.score!==undefined&&game.home.score!==''&&game.away.score!==''
  // The V2.5 model calculation is unchanged; reuse its result while all input references stay stable.
  const report=useMemo(()=>{
   const calculated=analyzeMatch(game,teamForm,injuryData,calibrator,teamMetrics)
