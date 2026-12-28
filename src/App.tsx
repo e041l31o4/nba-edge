@@ -711,7 +711,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
   {key:'spread',label:'讓分',pick:adminSpread,result:adminGrade('spread',adminSpread),direction:adminSpread?adminSpread.side+' '+(adminSpread.line>0?'+':'')+adminSpread.line:'無方向',quote:spreadQuote},
   {key:'totals',label:'大小分',pick:adminTotal,result:adminGrade('totals',adminTotal),direction:adminTotal?((/over|大/i.test(adminTotal.side)?'大 ':'小 ')+adminTotal.line):'無方向',quote:totalQuote}
  ]
- const adminResultText=(result?:string)=>result==='win'?'🟢 命中':result==='loss'?'🔴 未中':result==='push'?'⚪ 走水':done?'待核對':'待結算'
+ const adminResultText=(result?:string,hasDirection=true)=>result==='win'?'🟢 命中':result==='loss'?'🔴 未中':result==='push'?'⚪ 走水':done?(hasDirection?'待核對':'⚪ 資料缺漏'):'待結算'
  return <><button className={'game-card'+(unverified?' prediction-unverified':'')} onClick={onClick}>
   <div className="game-top"><span className={done?'game-state done':live?'game-state live':'game-state'}>{done?'FINAL':live?'LIVE · '+(game.detail||'比賽進行中'):game.detail || '即將開賽'}</span><span>{done?'完賽':time+' 台灣時間'}</span></div>
   <div className="teams"><TeamLine team={game.away}/><div className="versus">{hasScore?<div className={'final-score'+(live?' live-score':'')}><b>{game.away.score}</b><small>:</small><b>{game.home.score}</b></div>:'VS'}</div><TeamLine team={game.home}/></div>
@@ -724,7 +724,7 @@ const bestMoneylineCandidate=moneylinePicks.filter(x=>Number.isFinite(x.ev)&&Num
  {showFullMarketsGrid&&<section className="admin-market-inline" aria-label="三市場完整分析">
   <div className="admin-market-inline-title"><b>三市場完整分析</b>{!canSeeFullMarkets&&<span>🔒 21:00 開放</span>}</div>
   <div className="admin-market-inline-grid">{canSeeFullMarkets?adminRows.map(row=><div className="admin-market-inline-item" key={row.key}>
-   <div className="admin-market-inline-head"><b>{row.label}</b><strong>{adminResultText(row.result)}</strong></div>
+   <div className="admin-market-inline-head"><b>{row.label}</b><strong>{adminResultText(row.result,!!row.pick)}</strong></div>
    <div className="admin-market-inline-direction">{row.direction}</div>
    <div className="admin-market-inline-meta">模型機率 {typeof row.pick?.probability==='number'?(row.pick.probability*100).toFixed(1)+'%':'—'} · EV {typeof row.pick?.ev==='number'?(row.pick.ev*100).toFixed(1)+'%':'—'} · 賠率 {typeof row.pick?.price==='number'?row.pick.price.toFixed(2):'—'}<br/>{row.quote}</div>
   </div>):['不讓分','讓分','大小分'].map(label=><div className="admin-market-inline-item" key={label}>

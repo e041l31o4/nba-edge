@@ -2,7 +2,7 @@
 import { strict as assert } from 'node:assert'
 import { buildDailySettlementReport } from '../src/dailySettlement'
 import { getFrozenUniqueRecommendation, type PredictionRecord } from '../src/predictionLedger'
-import { summarizeTotalDirections, type PredictionRecord } from '../src/predictionLedger'
+import { summarizeSelectedRecommendations, summarizeTotalDirections, type PredictionRecord } from '../src/predictionLedger'
 
 const date='20261121'
 const games=[
@@ -67,5 +67,11 @@ const qualifiedMoneyline = {...leanOnly,moneylinePick:{side:'Toronto Raptors',te
 assert.equal(getFrozenUniqueRecommendation(qualifiedMoneyline,true)?.market,'moneyline')
 const explicitUnique = {...leanOnly,finalSnapshot:{...leanOnly.finalSnapshot,uniqueRecommendation:{market:'moneyline' as const,pick:{side:'Toronto Raptors',teamSide:'away' as const,line:0,probability:0.705,ev:0.184},source:'21:00 official market-specific qualification'}}}
 assert.equal(getFrozenUniqueRecommendation(explicitUnique,true)?.market,'moneyline')
+
+// A unique recommendation from a game that finished and settled today must
+// be counted today, not only from tomorrow (same-day traffic-light bug).
+const settledToday = {...qualifiedMoneyline,date:new Date().toISOString(),actualHome:100,actualAway:110,settledAt:new Date().toISOString()} as PredictionRecord
+const sameDaySummary = summarizeSelectedRecommendations([settledToday])
+assert.deepEqual([sameDaySummary.wins,sameDaySummary.losses,sameDaySummary.noDirection],[1,0,0])
 
 console.log('Daily settlement report tests passed.')

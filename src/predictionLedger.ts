@@ -238,7 +238,10 @@ export function summarizeSelectedRecommendations(records:PredictionRecord[]){
       .format(new Date(record.date)).replace(/-/g,'')
     const today = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit' })
       .format(new Date()).replace(/-/g,'')
-    const archived=getFrozenUniqueRecommendation(record,gameDate<today)
+    // A game that already finished and settled today must count today;
+    // waiting until tomorrow made same-day unique-recommendation lights
+    // look incomplete even though the final score was already known.
+    const archived=getFrozenUniqueRecommendation(record,gameDate<today||!!record.settledAt)
     if(!archived){tallyOutcome(tally,null);continue}
     tallyOutcome(tally,gradeLedgerPick(resolveLedgerTeamSide(record,archived.pick,archived.market),archived.market,Number(record.actualHome),Number(record.actualAway)))
   }

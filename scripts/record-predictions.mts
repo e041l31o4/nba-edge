@@ -46,10 +46,13 @@ const isFinalReviewReached=(gameDate:string)=>{
   return !!cutoff && now.getTime()>=Date.parse(cutoff.at)
 }
 // The shared writer can queue behind refresh/settlement runs. Allow a bounded 30-minute
-// grace for scheduled events only; push/manual runs must never create official archives.
+// grace for scheduled runs and for an explicitly dispatched manual re-run inside the
+// same window, so a missed 21:00 freeze can be re-executed immediately instead of
+// only being reported. Push runs must never create official archives, and a manual
+// re-run outside 21:00-21:30 Asia/Taipei is still refused.
 // lockedAt/confirmedAt record the actual capture time; the 21:00 cutoff is never backdated.
 const isWithinFinalFreezeWindow=(gameDate:string)=>{
-  if(process.env.GITHUB_EVENT_NAME!=='schedule') return false
+  if(!['schedule','workflow_dispatch'].includes(String(process.env.GITHUB_EVENT_NAME??''))) return false
   const cutoff=getFinalReviewCutoffAt(gameDate)
   if(!cutoff) return false
   const cutoffMs=Date.parse(cutoff.at)
@@ -338,6 +341,14 @@ const settleMarkets=(row:Row,home:number,away:number)=>{
   if(spreadPick)row.spreadPick=spreadPick
   if(totalLean)row.totalLean=totalLean
   if(totalPick)row.totalPick=totalPick
+  // Grade the frozen unique recommendation itself so its traffic light is
+  // persisted with the snapshot instead of depending on display-time recompute.
+  const frozenUnique=(frozen.uniqueRecommendation??null) as {market?:string;pick?:MarketPick;source?:string}|null
+  let uniqueRecommendation=frozenUnique
+  if(frozenUnique?.pick&&['moneyline','spread','totals'].includes(String(frozenUnique.market))){
+    const gradedUnique=frozenUnique.market==='moneyline'?gradeMoneyline(frozenUnique.pick):frozenUnique.market==='spread'?gradeSpread(frozenUnique.pick):gradeTotal(frozenUnique.pick)
+    if(gradedUnique)uniqueRecommendation={...frozenUnique,pick:gradedUnique}
+  }
   // Keep the frozen selections unchanged; append only their settlement outcomes.
   // Settlement may append result lights to a real 21:00 freeze, but must never
   // manufacture a finalSnapshot for a game whose scheduled freeze was missed.
@@ -349,7 +360,8 @@ const settleMarkets=(row:Row,home:number,away:number)=>{
       ...(spreadLean?{spreadLean}:{}),
       ...(spreadPick?{spreadPick}:{}),
       ...(totalLean?{totalLean}:{}),
-      ...(totalPick?{totalPick}:{})
+      ...(totalPick?{totalPick}:{}),
+      ...(uniqueRecommendation?{uniqueRecommendation}:{})
     }
   }
 }
@@ -616,6 +628,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
       moneylineLean:existing.moneylineLean??null,moneylinePick:existing.moneylinePick??null,
       spreadLean:existing.spreadLean??null,spreadPick:existing.spreadPick??null,
       totalLean:existing.totalLean??null,totalPick:existing.totalPick??null,
+      uniqueRecommendation:selectOfficialUniqueRecommendation({moneylinePick:existing.moneylinePick,spreadPick:existing.spreadPick,totalPick:existing.totalPick}),
       paceAdjustment:existing.paceAdjustment??null,totalTrend:existing.totalTrend??null,totalStdDev:existing.totalStdDev??null,
       homeInjuryImpact:existing.homeInjuryImpact??null,awayInjuryImpact:existing.awayInjuryImpact??null,
       injuryRisk:existing.injuryRisk??null,confidence:existing.confidence??null,
@@ -740,9 +753,12 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
 let regraded=0
 for (const row of rows) {
   if (!row.settledAt || !Number.isFinite(row.actualHome) || !Number.isFinite(row.actualAway)) continue
-  const needsSpreadGrade = !!row.spreadPick && !['win','loss','push'].includes(String(row.spreadPick.result))
-  const needsTotalGrade = !!row.totalPick && !['win','loss','push'].includes(String(row.totalPick.result))
-  if (needsSpreadGrade || needsTotalGrade) {
+  const ungraded=(pick:MarketPick|undefined)=>!!pick && !['win','loss','push'].includes(String(pick.result))
+  const frozenUniquePick=((row.finalSnapshot??{}) as Record<string,any>).uniqueRecommendation?.pick as MarketPick|undefined
+  const needsGrade = ungraded(row.moneylineLean) || ungraded(row.moneylinePick) ||
+    ungraded(row.spreadLean) || ungraded(row.spreadPick) ||
+    ungraded(row.totalLean) || ungraded(row.totalPick) || ungraded(frozenUniquePick)
+  if (needsGrade) {
     settleMarkets(row,row.actualHome as number,row.actualAway as number)
     regraded++
   }
