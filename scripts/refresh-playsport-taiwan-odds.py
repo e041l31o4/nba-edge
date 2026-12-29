@@ -172,10 +172,20 @@ def write_verified_snapshot(target_date, target_text, error):
     if age < dt.timedelta(minutes=-5) or age > dt.timedelta(hours=24):
         return False
     espn_games = fetch_espn_games(target_date)
+    name_fragments = {
+        "CHI@ATL": ("Bulls", "Hawks"), "LAC@IND": ("Clippers", "Pacers"),
+        "ORL@CHA": ("Magic", "Hornets"), "MIA@DAL": ("Heat", "Mavericks"),
+        "SAS@MEM": ("Spurs", "Grizzlies"), "MIL@OKC": ("Bucks", "Thunder"),
+        "BKN@POR": ("Nets", "Trail Blazers"), "PHI@SAC": ("76ers", "Kings"),
+        "HOU@LAL": ("Rockets", "Lakers"),
+    }
     games, seen_ids = [], set()
-    for (away_abbr, home_abbr), event in espn_games.items():
-        key = f"{away_abbr}@{home_abbr}"
-        if key not in snap["markets"] or str(event.get("id")) in seen_ids:
+    unique_events = {str(e["id"]): e for e in espn_games.values() if e.get("id")}
+    for event in unique_events.values():
+        key = next((k for k, (af, hf) in name_fragments.items()
+                    if af in str(event.get("away_team", ""))
+                    and hf in str(event.get("home_team", ""))), None)
+        if key is None or str(event.get("id")) in seen_ids:
             continue
         seen_ids.add(str(event.get("id")))
         asp, aspr, hsp, hspr, aml, hml, total, over_p, under_p = snap["markets"][key]
@@ -352,7 +362,13 @@ async def main():
     games.sort(key=lambda row: row.get("commence_time", ""))
     market_counts = {key: sum(any(m["key"] == key for b in g.get("bookmakers", []) for m in b.get("markets", [])) for g in games) for key in ("h2h", "spreads", "totals")}
     if not any(market_counts.values()):
+        if write_verified_snapshot(target_date, target_text, RuntimeError("live PlaySport page returned zero Taiwan odds markets")):
+            return
         raise SystemExit(f"PlaySport {target_text} page returned all scheduled games but zero Taiwan odds markets; refusing to overwrite the last valid odds dataset.")
+    if any(count < len(games) for count in market_counts.values()):
+        print("PLAYSPORT_LIVE_INCOMPLETE", json.dumps({"targetDate": target_text, "marketCounts": market_counts, "games": len(games), "unmatched": unmatched}, ensure_ascii=False))
+        if write_verified_snapshot(target_date, target_text, RuntimeError(f"live PlaySport page incomplete: {market_counts} for {len(games)} games")):
+            return
     expected_ids = set(unique_events)
     captured_ids = {str(row["id"]) for row in games}
     missing_events = sorted(expected_ids - captured_ids)
