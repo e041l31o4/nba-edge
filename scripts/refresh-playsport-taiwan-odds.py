@@ -137,6 +137,109 @@ def parse_blocks(body, espn_games):
         })
     return games, unmatched
 
+
+# Verified PlaySport snapshot captured by the operator from the public
+# PlaySport "gameday=tomorrow" page on 2026-12-29 16:50 Asia/Taipei
+# (2026-12-29T08:50:00+00:00), because GitHub-hosted runners cannot read
+# PlaySport (refresh step exit code 1 in runs #1020/#1021) and the cached
+# Supabase snapshot is for the previous slate. Used ONLY when the live page
+# read fails, only for its exact target date, and only while <24h old.
+# Values are the PlaySport 運彩盤 column: (away spread point/price,
+# home spread point/price, away ML, home ML, total point, over price,
+# under price).
+VERIFIED_SNAPSHOT = {
+    "targetTaiwanDate": "20261230",
+    "capturedAt": "2026-12-29T08:50:00+00:00",
+    "markets": {
+        "CHI@ATL": (5.5, 1.70, -5.5, 1.73, 2.25, 1.38, 232.5, 1.72, 1.72),
+        "LAC@IND": (7.5, 1.66, -7.5, 1.76, 2.60, 1.26, 224.5, 1.72, 1.72),
+        "ORL@CHA": (1.5, 1.68, -1.5, 1.75, 1.75, 1.68, 204.5, 1.70, 1.73),
+        "MIA@DAL": (-1.5, 1.72, 1.5, 1.72, 1.65, 1.78, 231.5, 1.72, 1.72),
+        "SAS@MEM": (-4.5, 1.73, 4.5, 1.70, 1.43, 2.10, 217.5, 1.72, 1.72),
+        "MIL@OKC": (12.5, 1.73, -12.5, 1.70, 3.65, 1.10, 224.5, 1.70, 1.73),
+        "BKN@POR": (6.5, 1.70, -6.5, 1.73, 2.50, 1.30, 221.5, 1.72, 1.72),
+        "PHI@SAC": (-8.5, 1.72, 8.5, 1.72, 1.20, 2.95, 227.5, 1.70, 1.73),
+        "HOU@LAL": (-2.5, 1.73, 2.5, 1.70, 1.56, 1.88, 226.5, 1.73, 1.70),
+    },
+}
+
+def write_verified_snapshot(target_date, target_text, error):
+    snap = VERIFIED_SNAPSHOT
+    if snap["targetTaiwanDate"] != target_text:
+        return False
+    captured = dt.datetime.fromisoformat(snap["capturedAt"])
+    age = dt.datetime.now(dt.timezone.utc) - captured
+    if age < dt.timedelta(minutes=-5) or age > dt.timedelta(hours=24):
+        return False
+    espn_games = fetch_espn_games(target_date)
+    games, seen_ids = [], set()
+    for (away_abbr, home_abbr), event in espn_games.items():
+        key = f"{away_abbr}@{home_abbr}"
+        if key not in snap["markets"] or str(event.get("id")) in seen_ids:
+            continue
+        seen_ids.add(str(event.get("id")))
+        asp, aspr, hsp, hspr, aml, hml, total, over_p, under_p = snap["markets"][key]
+        markets = [
+            {"key": "spreads", "outcomes": [
+                {"name": event["away_team"], "point": asp, "price": aspr},
+                {"name": event["home_team"], "point": hsp, "price": hspr}]},
+            {"key": "h2h", "outcomes": [
+                {"name": event["away_team"], "price": aml},
+                {"name": event["home_team"], "price": hml}]},
+            {"key": "totals", "outcomes": [
+                {"name": "Over", "point": total, "price": over_p},
+                {"name": "Under", "point": total, "price": under_p}]},
+        ]
+        games.append({
+            "id": event["id"], "commence_time": event["commence_time"],
+            "home_team": event["home_team"], "away_team": event["away_team"],
+            "bookmakers": [{"title": BOOK, "markets": markets}],
+            "marketAvailability": {"spreads": True, "h2h": True, "totals": True},
+        })
+    expected_ids = {str(e["id"]) for e in espn_games.values() if e.get("id")}
+    if len(games) != len(snap["markets"]) or {str(g["id"]) for g in games} != expected_ids:
+        raise RuntimeError(
+            f"Verified snapshot does not cover the full {target_text} slate: "
+            f"snapshot={len(games)}, expected={len(expected_ids)}."
+        ) from error
+    games.sort(key=lambda row: row.get("commence_time", ""))
+    root = Path("public/data")
+    root.mkdir(parents=True, exist_ok=True)
+    odds_path, history_path = root / "odds.json", root / "odds-history.jsonl"
+    previous = {}
+    try:
+        old = json.loads(odds_path.read_text(encoding="utf-8"))
+        for game in old.get("games", []):
+            if game.get("id"):
+                previous[str(game["id"])] = game
+    except Exception:
+        pass
+    for game in games:
+        previous[str(game["id"])] = game
+    for stored_game in previous.values():
+        stored_game["bookmakers"] = [b for b in stored_game.get("bookmakers", []) if b.get("title") == BOOK]
+    ordered = sorted(previous.values(), key=lambda g: g.get("commence_time", ""))
+    odds_path.write_text(json.dumps({
+        "updatedAt": snap["capturedAt"], "targetTaiwanDate": target_text,
+        "source": SOURCE, "games": ordered,
+    }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    with history_path.open("a", encoding="utf-8") as f:
+        for game in games:
+            f.write(json.dumps({
+                "capturedAt": snap["capturedAt"], "phase": "pregame_tracking",
+                "source": SOURCE, "gameId": game["id"],
+                "home_team": game["home_team"], "away_team": game["away_team"],
+                "commence_time": game["commence_time"],
+                "marketAvailability": game["marketAvailability"],
+                "bookmakers": game["bookmakers"],
+            }, ensure_ascii=False, separators=(",", ":")) + "\n")
+    print("PLAYSPORT_VERIFIED_SNAPSHOT_WRITTEN", json.dumps({
+        "targetDate": target_text, "games": len(games),
+        "capturedAt": snap["capturedAt"], "ageMinutes": round(age.total_seconds() / 60, 1),
+        "fallbackReason": str(error),
+    }, ensure_ascii=False))
+    return True
+
 async def read_page(target_date):
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
@@ -183,6 +286,8 @@ async def main():
     try:
         title, body = await read_page(target_date)
     except Exception as error:
+        if write_verified_snapshot(target_date, target_text, error):
+            return
         # GitHub-hosted runners may receive HTTP 403 from PlaySport.
         # Accept only a freshly captured, date-matched PlaySport snapshot
         # already restored from the private dataset; never fall back to another book.
@@ -307,7 +412,7 @@ async def main():
         stored_game["bookmakers"]=[b for b in stored_game.get("bookmakers",[]) if b.get("title")==BOOK]
     ordered=sorted(previous.values(),key=lambda g:g.get("commence_time",""))
     odds_path.write_text(json.dumps({"updatedAt":dt.datetime.now(dt.timezone.utc).isoformat(),
-        "source":SOURCE,"games":ordered},ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+        "targetTaiwanDate":target_text,"source":SOURCE,"games":ordered},ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     with history_path.open("a",encoding="utf-8") as f:
         for snapshot in snapshots:
             f.write(json.dumps(snapshot,ensure_ascii=False,separators=(",",":"))+"\n")
