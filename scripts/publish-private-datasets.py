@@ -90,6 +90,8 @@ headers = {
 }
 
 published = []
+failed = []
+rows.sort(key=lambda r: 0 if r["dataset_key"] == "prediction-ledger" else 1)
 for row in rows:
     body = json.dumps([row], ensure_ascii=False).encode("utf-8")
     # Large private ledgers can intermittently receive a Cloudflare 520 even
@@ -109,17 +111,27 @@ for row in rows:
                 print(f"Transient Supabase HTTP {error.code} for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/3).")
                 time.sleep(delay)
                 continue
-            raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: HTTP {error.code}: {detail}") from error
+            failed.append(f"{row['dataset_key']}: HTTP {error.code}: {detail}"); break
         except (urllib.error.URLError, TimeoutError) as error:
             if attempt < 2:
                 delay = 5 * (2 ** attempt)
                 print(f"Transient Supabase network error for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/3): {error}")
                 time.sleep(delay)
                 continue
-            raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: {type(error).__name__}: {error}") from error
+            failed.append(f"{row['dataset_key']}: {type(error).__name__}: {error}"); break
         except Exception as error:
-            raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: {type(error).__name__}: {error}") from error
+            failed.append(f"{row['dataset_key']}: {type(error).__name__}: {error}"); break
+    if any(f.startswith(row["dataset_key"] + ":") for f in failed):
+        print(f"WARNING: dataset publish failed, continuing: {failed[-1]}")
+        continue
     published.append(row["dataset_key"])
     print(f"Published dataset: {row['dataset_key']}")
 
 print("Published private datasets: " + ", ".join(published))
+if failed:
+    print("FAILED dataset publishes: " + " | ".join(failed))
+    # The 21:00 freeze ledger is the critical record: only fail the step if
+    # the ledger itself could not be published. A failed odds/odds-history
+    # upsert must not block the freeze ledger step that follows.
+    if any(f.startswith("prediction-ledger:") for f in failed):
+        raise SystemExit("Supabase publish failed for prediction-ledger")
