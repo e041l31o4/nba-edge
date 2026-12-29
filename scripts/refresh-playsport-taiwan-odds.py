@@ -442,3 +442,5 @@ if __name__ == "__main__":
     asyncio.run(main())
 
 # 2026-12-14 operator-trigger: recheck the complete next-day PlaySport slate after the stale 18:15 Taipei snapshot; parser behavior unchanged.
+
+# chore: re-run 21:00 freeze for Dec 30 slate after run #1026 failed at Supabase publish (actual timestamp, no backdating)
