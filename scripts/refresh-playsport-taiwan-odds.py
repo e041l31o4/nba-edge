@@ -1,7 +1,7 @@
 import asyncio
 # Trigger a fresh verified PlaySport Taiwan Sports Lottery odds refresh.
 # 2026-11-30 NBA slate: refresh every scheduled matchup and all available Taiwan Sports Lottery markets.
-# Workflow refresh trigger: keep date-scoped odds and private member dataset current.
+# Workflow refresh trigger 2026-12-29 13:00 Asia/Taipei: re-run preliminary PlaySport refresh for the Dec 30 slate (scheduled runs dropped after 12:24; site showed no odds). Keep date-scoped odds and private member dataset current.
 import datetime as dt
 import json
 import re
