@@ -55,8 +55,12 @@ def fetch_espn_games(target_date):
             event_row = {
                 "id":str(event.get("id") or ""),
                 "commence_time":event.get("date"),
-                "home_team":hteam.get("name") or hteam.get("displayName"),
-                "away_team":ateam.get("name") or ateam.get("displayName")
+                # ESPN displayName (full name) first: the workflow publish gate
+                # keys expected games by displayName, while record-predictions
+                # and the site match by containment/exact displayName too.
+                # Nickname-first here made the gate reject every fresh slate.
+                "home_team":hteam.get("displayName") or hteam.get("name"),
+                "away_team":ateam.get("displayName") or ateam.get("name")
             }
             result[(aabbr, habbr)] = event_row
             result[(ESPN_ALIASES.get(aabbr, aabbr), ESPN_ALIASES.get(habbr, habbr))] = event_row
