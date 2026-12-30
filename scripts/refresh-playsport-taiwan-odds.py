@@ -461,3 +461,4 @@ if __name__ == "__main__":
 # 2026-12-14 operator-trigger: recheck the complete next-day PlaySport slate after the stale 18:15 Taipei snapshot; parser behavior unchanged.
 
 # chore: re-run 21:00 freeze for Dec 30 slate after run #1026 failed at Supabase publish (actual timestamp, no backdating)
+# Workflow refresh trigger 2026-12-30 22:00 Asia/Taipei: Supabase project restarted by Wang after DB outage; re-run Dec 31 freeze publish within extended 21:00-23:00 window (run #1035 failed at Publish private datasets, #1036 failed pre-restart). Actual timestamp, no backdating; frozen directions/lines/recommendations must not change; model untouched.
