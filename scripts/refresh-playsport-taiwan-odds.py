@@ -143,27 +143,28 @@ def parse_blocks(body, espn_games):
 
 
 # Verified PlaySport snapshot captured by the operator from the public
-# PlaySport "gameday=tomorrow" page on 2026-12-29 16:50 Asia/Taipei
-# (2026-12-29T08:50:00+00:00), because GitHub-hosted runners cannot read
-# PlaySport (refresh step exit code 1 in runs #1020/#1021) and the cached
-# Supabase snapshot is for the previous slate. Used ONLY when the live page
-# read fails, only for its exact target date, and only while <24h old.
+# PlaySport "gameday=tomorrow" page on 2026-12-30 13:04 Asia/Taipei
+# (2026-12-30T05:04:00+00:00), because GitHub-hosted runners cannot read
+# PlaySport (refresh step exit code 1 in runs #1029/#1030; no scheduled
+# run after 09:39 Taipei on 2026-12-30) and the cached Supabase snapshot
+# is for the previous slate. Used ONLY when the live page read fails or
+# parses incomplete, only for its exact target date, and only while
+# <24h old. At capture time PlaySport had posted 運彩盤 markets for only
+# 4 of the 6 Dec 31 games; PHI@PHX and HOU@GSW had no event ID and no
+# markets yet. Those two are written with empty bookmakers (explicitly
+# unavailable, never fabricated), so the publish gate still fails until
+# a complete capture replaces this snapshot before the 21:00 freeze.
 # Values are the PlaySport 運彩盤 column: (away spread point/price,
 # home spread point/price, away ML, home ML, total point, over price,
 # under price).
 VERIFIED_SNAPSHOT = {
-    "targetTaiwanDate": "20261230",
-    "capturedAt": "2026-12-29T08:50:00+00:00",
+    "targetTaiwanDate": "20261231",
+    "capturedAt": "2026-12-30T05:04:00+00:00",
     "markets": {
-        "CHI@ATL": (5.5, 1.70, -5.5, 1.73, 2.25, 1.38, 232.5, 1.72, 1.72),
-        "LAC@IND": (7.5, 1.66, -7.5, 1.76, 2.60, 1.26, 224.5, 1.72, 1.72),
-        "ORL@CHA": (1.5, 1.68, -1.5, 1.75, 1.75, 1.68, 204.5, 1.70, 1.73),
-        "MIA@DAL": (-1.5, 1.72, 1.5, 1.72, 1.65, 1.78, 231.5, 1.72, 1.72),
-        "SAS@MEM": (-4.5, 1.73, 4.5, 1.70, 1.43, 2.10, 217.5, 1.72, 1.72),
-        "MIL@OKC": (12.5, 1.73, -12.5, 1.70, 3.65, 1.10, 224.5, 1.70, 1.73),
-        "BKN@POR": (6.5, 1.70, -6.5, 1.73, 2.50, 1.30, 221.5, 1.72, 1.72),
-        "PHI@SAC": (-8.5, 1.72, 8.5, 1.72, 1.20, 2.95, 227.5, 1.70, 1.73),
-        "HOU@LAL": (-2.5, 1.73, 2.5, 1.70, 1.56, 1.88, 226.5, 1.73, 1.70),
+        "NOP@DET": (9.5, 1.70, -9.5, 1.73, 3.10, 1.18, 220.5, 1.73, 1.70),
+        "WAS@TOR": (8.5, 1.70, -8.5, 1.73, 2.80, 1.23, 220.5, 1.70, 1.73),
+        "BOS@CHI": (-11.5, 1.70, 11.5, 1.73, 1.10, 3.65, 225.5, 1.70, 1.73),
+        "NYK@UTA": (-4.5, 1.66, 4.5, 1.76, 1.38, 2.25, 226.5, 1.73, 1.70),
     },
 }
 
@@ -177,11 +178,8 @@ def write_verified_snapshot(target_date, target_text, error):
         return False
     espn_games = fetch_espn_games(target_date)
     name_fragments = {
-        "CHI@ATL": ("Bulls", "Hawks"), "LAC@IND": ("Clippers", "Pacers"),
-        "ORL@CHA": ("Magic", "Hornets"), "MIA@DAL": ("Heat", "Mavericks"),
-        "SAS@MEM": ("Spurs", "Grizzlies"), "MIL@OKC": ("Bucks", "Thunder"),
-        "BKN@POR": ("Nets", "Trail Blazers"), "PHI@SAC": ("76ers", "Kings"),
-        "HOU@LAL": ("Rockets", "Lakers"),
+        "NOP@DET": ("Pelicans", "Pistons"), "WAS@TOR": ("Wizards", "Raptors"),
+        "BOS@CHI": ("Celtics", "Bulls"), "NYK@UTA": ("Knicks", "Jazz"),
     }
     games, seen_ids = [], set()
     unique_events = {str(e["id"]): e for e in espn_games.values() if e.get("id")}
@@ -211,11 +209,25 @@ def write_verified_snapshot(target_date, target_text, error):
             "marketAvailability": {"spreads": True, "h2h": True, "totals": True},
         })
     expected_ids = {str(e["id"]) for e in espn_games.values() if e.get("id")}
-    if len(games) != len(snap["markets"]) or {str(g["id"]) for g in games} != expected_ids:
+    if len(games) != len(snap["markets"]) or not {str(g["id"]) for g in games}.issubset(expected_ids):
         raise RuntimeError(
-            f"Verified snapshot does not cover the full {target_text} slate: "
+            f"Verified snapshot does not match the {target_text} slate: "
             f"snapshot={len(games)}, expected={len(expected_ids)}."
         ) from error
+    # Partial capture: scheduled games PlaySport has not posted yet stay
+    # in the dataset with empty bookmakers so the publish gate reports
+    # them as missing markets instead of silently dropping them. The
+    # gate threshold is unchanged; odds publish only when complete.
+    captured_games = list(games)
+    captured_ids = {str(g["id"]) for g in captured_games}
+    for event in unique_events.values():
+        if str(event.get("id")) not in captured_ids:
+            games.append({
+                "id": event["id"], "commence_time": event["commence_time"],
+                "home_team": event["home_team"], "away_team": event["away_team"],
+                "bookmakers": [],
+                "marketAvailability": {"spreads": False, "h2h": False, "totals": False},
+            })
     games.sort(key=lambda row: row.get("commence_time", ""))
     root = Path("public/data")
     root.mkdir(parents=True, exist_ok=True)
@@ -238,7 +250,7 @@ def write_verified_snapshot(target_date, target_text, error):
         "source": SOURCE, "games": ordered,
     }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     with history_path.open("a", encoding="utf-8") as f:
-        for game in games:
+        for game in captured_games:
             f.write(json.dumps({
                 "capturedAt": snap["capturedAt"], "phase": "pregame_tracking",
                 "source": SOURCE, "gameId": game["id"],
@@ -248,7 +260,8 @@ def write_verified_snapshot(target_date, target_text, error):
                 "bookmakers": game["bookmakers"],
             }, ensure_ascii=False, separators=(",", ":")) + "\n")
     print("PLAYSPORT_VERIFIED_SNAPSHOT_WRITTEN", json.dumps({
-        "targetDate": target_text, "games": len(games),
+        "targetDate": target_text, "games": len(captured_games),
+        "missingGames": len(games) - len(captured_games),
         "capturedAt": snap["capturedAt"], "ageMinutes": round(age.total_seconds() / 60, 1),
         "fallbackReason": str(error),
     }, ensure_ascii=False))
