@@ -28,6 +28,15 @@ supabase?.auth.onAuthStateChange(() => {
   privateReadsInFlight.clear()
 })
 
+
+// Bound every private dataset read: a hung Supabase request must surface as an
+// error the UI can show/retry, never as an endless loading screen.
+const withTimeout = <T,>(promise: Promise<T>, ms = 15_000): Promise<T> =>
+  Promise.race([
+    promise,
+    new Promise<T>((_, reject) => window.setTimeout(() => reject(new Error('會員資料讀取逾時，請稍後重新整理')), ms)),
+  ])
+
 async function withPrivateReadSlot<T>(request: () => Promise<T>): Promise<T> {
   if (activePrivateReads >= MAX_PRIVATE_READS) {
     await new Promise<void>(resolve => privateReadWaiters.push(resolve))
@@ -58,7 +67,7 @@ export async function loadDataset<T>(key: string, publicFile: string): Promise<T
 
     const requestGeneration = authGeneration
     const request = withPrivateReadSlot(async () => {
-      const { data, error } = await client.rpc('get_member_dataset', { p_dataset_key: key })
+      const { data, error } = await withTimeout(Promise.resolve(client.rpc('get_member_dataset', { p_dataset_key: key })))
       if (error) throw new Error(error.message || '會員資料讀取失敗')
       if (requestGeneration === authGeneration) {
         privateDatasetCache.set(key, { value: data, expiresAt: Date.now() + cacheTtlMs(key) })
@@ -98,7 +107,7 @@ export async function loadPredictionLedger<T>(gameDate: string): Promise<T | nul
 
   const requestGeneration = authGeneration
   const request = withPrivateReadSlot(async () => {
-    const { data, error } = await client.rpc('get_member_prediction_ledger', { p_game_date: gameDate })
+    const { data, error } = await withTimeout(Promise.resolve(client.rpc('get_member_prediction_ledger', { p_game_date: gameDate })))
     if (error) throw new Error(error.message || '會員預測紀錄讀取失敗')
     if (requestGeneration === authGeneration) {
       privateDatasetCache.set(cacheKey, { value: data, expiresAt: Date.now() + cacheTtlMs('prediction-ledger') })
