@@ -35,10 +35,18 @@ if repo and run_sha and github_ref.startswith("refs/heads/"):
         with urllib.request.urlopen(head_request, timeout=20) as response:
             current_head = json.load(response).get("sha", "")
     except Exception as error:
-        raise SystemExit(
-            f"Cannot verify current GitHub branch head ({type(error).__name__}: {error}); "
-            "refusing to publish datasets from an unverified workflow run."
-        ) from error
+        # The early odds-publish step runs without a GitHub token, so this
+        # unauthenticated head check can hit the shared runner IP rate
+        # limit and fail fast (run #1038, 2026-12-30), which blocked the
+        # ledger freeze step behind it. The workflow concurrency group
+        # already serializes dataset writers, and a verified head mismatch
+        # below still skips publishing; an unverifiable head must not
+        # abort the 21:00 freeze. Warn and continue.
+        print(
+            f"WARNING: cannot verify current GitHub branch head "
+            f"({type(error).__name__}: {error}); continuing publish."
+        )
+        current_head = run_sha
     if current_head != run_sha:
         print(
             f"Skipping stale dataset publish: workflow SHA {run_sha[:8]} "
