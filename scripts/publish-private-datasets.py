@@ -97,25 +97,25 @@ for row in rows:
     # Large private ledgers can intermittently receive a Cloudflare 520 even
     # when the same idempotent upsert succeeds for smaller datasets. Retry
     # transient gateway/server errors; never retry validation or auth errors.
-    for attempt in range(3):
+    for attempt in range(2):
         request = urllib.request.Request(url, data=body, method="POST", headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with urllib.request.urlopen(request, timeout=45) as response:
                 if response.status not in (200, 201, 204):
                     raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: HTTP {response.status}")
             break
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace")[:2000]
-            if error.code in (500, 502, 503, 504, 520) and attempt < 2:
-                delay = 5 * (2 ** attempt)
-                print(f"Transient Supabase HTTP {error.code} for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/3).")
+            if error.code in (500, 502, 503, 504, 520, 522, 524) and attempt < 1:
+                delay = 20
+                print(f"Transient Supabase HTTP {error.code} for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/2).")
                 time.sleep(delay)
                 continue
             failed.append(f"{row['dataset_key']}: HTTP {error.code}: {detail}"); break
         except (urllib.error.URLError, TimeoutError) as error:
-            if attempt < 2:
-                delay = 5 * (2 ** attempt)
-                print(f"Transient Supabase network error for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/3): {error}")
+            if attempt < 1:
+                delay = 20
+                print(f"Transient Supabase network error for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/2): {error}")
                 time.sleep(delay)
                 continue
             failed.append(f"{row['dataset_key']}: {type(error).__name__}: {error}"); break
@@ -123,6 +123,12 @@ for row in rows:
             failed.append(f"{row['dataset_key']}: {type(error).__name__}: {error}"); break
     if any(f.startswith(row["dataset_key"] + ":") for f in failed):
         print(f"WARNING: dataset publish failed, continuing: {failed[-1]}")
+        if row["dataset_key"] == "prediction-ledger":
+            # Ledger is published first; if it cannot get through, Supabase
+            # is unreachable/overloaded. Stop instead of hammering it with
+            # the remaining large datasets for many more minutes.
+            print("Aborting remaining dataset publishes: prediction-ledger failed.")
+            break
         continue
     published.append(row["dataset_key"])
     print(f"Published dataset: {row['dataset_key']}")

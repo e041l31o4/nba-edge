@@ -45,18 +45,18 @@ const isFinalReviewReached=(gameDate:string)=>{
   const cutoff=getFinalReviewCutoffAt(gameDate)
   return !!cutoff && now.getTime()>=Date.parse(cutoff.at)
 }
-// The shared writer can queue behind refresh/settlement runs. Allow a bounded 30-minute
+// The shared writer can queue behind refresh/settlement runs. Allow a bounded 120-minute
 // grace for scheduled runs and for an explicitly dispatched manual re-run inside the
 // same window, so a missed 21:00 freeze can be re-executed immediately instead of
 // only being reported. Push runs must never create official archives, and a manual
-// re-run outside 21:00-21:30 Asia/Taipei is still refused.
+// re-run outside 21:00-23:00 Asia/Taipei is still refused. The wider window exists so an infrastructure failure (e.g. Supabase publish outage) during the 21:00 run can be re-executed the same evening per Wang's instruction, with the actual capture time recorded.
 // lockedAt/confirmedAt record the actual capture time; the 21:00 cutoff is never backdated.
 const isWithinFinalFreezeWindow=(gameDate:string)=>{
   if(!['schedule','workflow_dispatch','push'].includes(String(process.env.GITHUB_EVENT_NAME??''))) return false
   const cutoff=getFinalReviewCutoffAt(gameDate)
   if(!cutoff) return false
   const cutoffMs=Date.parse(cutoff.at)
-  return now.getTime()>=cutoffMs && now.getTime()<=cutoffMs+30*60*1000
+  return now.getTime()>=cutoffMs && now.getTime()<=cutoffMs+120*60*1000
 }
 const [year, month, day] = tw.split('-').map(Number)
 const dateKeys = Array.from({length:9},(_,i)=>new Date(Date.UTC(year,month-1,day+i-1)).toISOString().slice(0,10).replace(/-/g,''))
@@ -305,7 +305,7 @@ const createOfficialFreezeSnapshot=(row:Row,marketDataVerified:boolean,analysisD
     homeInjuryImpact:row.homeInjuryImpact??null,awayInjuryImpact:row.awayInjuryImpact??null,
     injuryRisk:row.injuryRisk??null,confidence:row.confidence??null,
     confirmedAt:now.toISOString(),freezeTaiwanDate:cutoff?.date??null,freezeCutoffAt:cutoff?.at??null,
-    freezePolicy:'taiwan-21:00-pre-game-day',captureDelayMs:Math.max(0,now.getTime()-Date.parse(cutoff?.at??now.toISOString())),captureWindowMinutes:30,marketDataVerified,analysisDataVerified
+    freezePolicy:'taiwan-21:00-pre-game-day',captureDelayMs:Math.max(0,now.getTime()-Date.parse(cutoff?.at??now.toISOString())),captureWindowMinutes:120,marketDataVerified,analysisDataVerified
   }
 }
 const settleMarkets=(row:Row,home:number,away:number)=>{
@@ -642,7 +642,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
       homeInjuryImpact:existing.homeInjuryImpact??null,awayInjuryImpact:existing.awayInjuryImpact??null,
       injuryRisk:existing.injuryRisk??null,confidence:existing.confidence??null,
       confirmedAt:now.toISOString(),freezeTaiwanDate:cutoff?.date??null,freezeCutoffAt:cutoff?.at??null,
-      freezePolicy:'taiwan-21:00-pre-game-day',captureDelayMs:Math.max(0,now.getTime()-Date.parse(cutoff?.at??now.toISOString())),captureWindowMinutes:30,marketDataVerified:oddsRefreshSucceeded,analysisDataVerified:false
+      freezePolicy:'taiwan-21:00-pre-game-day',captureDelayMs:Math.max(0,now.getTime()-Date.parse(cutoff?.at??now.toISOString())),captureWindowMinutes:120,marketDataVerified:oddsRefreshSucceeded,analysisDataVerified:false
     }
     existing.stage='official';existing.analysisStatus='final'
     existing.finalAt=now.toISOString();existing.lockedAt=now.toISOString();existing.finalizedAt=now.toISOString()
@@ -650,7 +650,7 @@ for (const event of scoreboards.flatMap(s=>s.events ?? [])) {
     added++
     continue
   }
-  // Hard stop after the scheduled Taiwan 21:00 freeze. If the bounded 30-minute scheduled execution window was missed,
+  // Hard stop after the scheduled Taiwan 21:00 freeze. If the bounded 120-minute scheduled execution window was missed,
   // preserve the last pre-cutoff draft for clearly-labelled recovery; never keep rolling it at 07:00 or later,
   // and never create a late substitute prediction for a game whose cutoff has passed.
   if(isFinalReviewReached(event.date) && !isWithinFinalFreezeWindow(event.date) && (!existing || existing.stage==='draft')){

@@ -51,7 +51,12 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
     if (!client) { setMaintenanceReady(true); return }
     let alive = true
     const loadSiteSettings = async () => {
-      const { data, error: settingsError } = await client.from('site_settings').select('maintenance_mode,maintenance_message').eq('id', true).maybeSingle()
+      // Never hang the whole site on a slow/unreachable Supabase: if the
+      // maintenance check does not answer in 6s, proceed as not-maintenance.
+      const { data, error: settingsError } = await Promise.race([
+        client.from('site_settings').select('maintenance_mode,maintenance_message').eq('id', true).maybeSingle(),
+        new Promise<{ data: null; error: Error }>(resolve => window.setTimeout(() => resolve({ data: null, error: new Error('site_settings timeout') }), 6000)),
+      ])
       if (!alive) return
       if (settingsError) {
         console.warn('NBA EDGE maintenance status unavailable:', settingsError)
@@ -134,7 +139,10 @@ export default function MembershipGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!supabase) { setReady(true); return }
-    supabase.auth.getSession().then(({ data }) => {
+    Promise.race([
+      supabase.auth.getSession(),
+      new Promise<{ data: { session: null } }>(resolve => window.setTimeout(() => resolve({ data: { session: null } }), 8000)),
+    ]).then(({ data }) => {
       setSession(data.session)
       void refresh(data.session).catch(e => { setError(e.message || '會員資料讀取失敗'); setReady(true) })
     })
