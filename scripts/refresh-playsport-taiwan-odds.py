@@ -144,29 +144,30 @@ def parse_blocks(body, espn_games):
 
 
 # Verified PlaySport snapshot captured by the operator from the public
-# PlaySport "gameday=tomorrow" page on 2026-12-30 13:42 Asia/Taipei
-# (2026-12-30T05:42:00+00:00), because GitHub-hosted runners cannot read
-# PlaySport (refresh step exit code 1 in runs #1029/#1030; no scheduled
-# run after 09:39 Taipei on 2026-12-30) and the cached Supabase snapshot
-# is for the previous slate. Used ONLY when the live page read fails or
-# parses incomplete, only for its exact target date, and only while
-# <24h old. The 13:04 capture had only 4 of 6 games posted (PHI@PHX and
-# HOU@GSW not yet open; run #1031 gate correctly failed and Publish
-# fresh odds was skipped); this 13:42 capture covers all 6 Dec 31 games
-# with all three 運彩盤 markets.
+# PlaySport "gameday=tomorrow" page on 2026-12-30 20:58 Asia/Taipei
+# (2026-12-30T12:58:00+00:00) for the 21:00 freeze, because
+# GitHub-hosted runners cannot read PlaySport (refresh step exit code 1
+# in runs #1029/#1030; scheduled runs dropped repeatedly on
+# 2026-12-30). Used ONLY when the live page read fails or parses
+# incomplete, only for its exact target date, and only while <24h old.
+# Odds moved materially since the 13:42 capture (e.g. BOS@CHI spread
+# -11.5 -> -12.5, NYK@UTA -4.5 -> -5.5, PHI@PHX +4.5 -> +3.5,
+# HOU@GSW -6.5 -> -7.5 and total 218.5 -> 221.5), so the freeze must
+# use this 20:58 capture, not the stale 13:42 lines. Covers all 6
+# Dec 31 games with all three 運彩盤 markets.
 # Values are the PlaySport 運彩盤 column: (away spread point/price,
 # home spread point/price, away ML, home ML, total point, over price,
 # under price).
 VERIFIED_SNAPSHOT = {
     "targetTaiwanDate": "20261231",
-    "capturedAt": "2026-12-30T05:42:00+00:00",
+    "capturedAt": "2026-12-30T12:58:00+00:00",
     "markets": {
-        "NOP@DET": (9.5, 1.70, -9.5, 1.73, 3.10, 1.18, 220.5, 1.73, 1.70),
-        "WAS@TOR": (8.5, 1.70, -8.5, 1.73, 2.80, 1.23, 220.5, 1.70, 1.73),
-        "BOS@CHI": (-11.5, 1.70, 11.5, 1.73, 1.10, 3.65, 225.5, 1.70, 1.73),
-        "NYK@UTA": (-4.5, 1.66, 4.5, 1.76, 1.38, 2.25, 226.5, 1.73, 1.70),
-        "PHI@PHX": (4.5, 1.68, -4.5, 1.75, 2.05, 1.46, 219.5, 1.75, 1.68),
-        "HOU@GSW": (-6.5, 1.70, 6.5, 1.73, 1.26, 2.60, 218.5, 1.70, 1.73),
+        "NOP@DET": (9.5, 1.68, -9.5, 1.75, 3.10, 1.18, 220.5, 1.73, 1.70),
+        "WAS@TOR": (8.5, 1.68, -8.5, 1.75, 2.70, 1.25, 220.5, 1.70, 1.73),
+        "BOS@CHI": (-12.5, 1.75, 12.5, 1.68, 1.10, 3.65, 225.5, 1.73, 1.70),
+        "NYK@UTA": (-5.5, 1.72, 5.5, 1.72, 1.35, 2.30, 226.5, 1.73, 1.70),
+        "PHI@PHX": (3.5, 1.75, -3.5, 1.68, 2.00, 1.48, 218.5, 1.70, 1.73),
+        "HOU@GSW": (-7.5, 1.75, 7.5, 1.68, 1.26, 2.60, 221.5, 1.72, 1.72),
     },
 }
 
