@@ -1,6 +1,9 @@
 import json
 import os
 import pathlib
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
 base = os.environ.get("SUPABASE_URL", "").rstrip("/")
@@ -21,29 +24,63 @@ mapping = {
     "prediction-ledger": "prediction-ledger.json",
 }
 
-url = base + "/rest/v1/member_datasets?select=dataset_key,payload"
-request = urllib.request.Request(
-    url,
-    headers={
-        "apikey": service_key,
-        "Authorization": "Bearer " + service_key,
-        "Accept": "application/json",
-    },
-)
-with urllib.request.urlopen(request, timeout=45) as response:
-    rows = json.load(response)
+# Fetch one dataset per request. The previous single query returned every
+# payload (including the large prediction ledger and odds history) in one
+# response and failed outright in runs #1036/#1037 on 2026-12-30, blocking
+# the Dec 31 freeze re-run after the Supabase publish outage in #1035.
+# Per-key reads keep each response small; transient gateway/server/network
+# errors are retried. A dataset that still cannot be restored fails the
+# step: proceeding without the ledger (or with a truncated odds history
+# that would later be republished) would corrupt the official record.
+headers = {
+    "apikey": service_key,
+    "Authorization": "Bearer " + service_key,
+    "Accept": "application/json",
+}
 
-if not isinstance(rows, list):
-    raise SystemExit("Unexpected Supabase response: expected a list")
+
+def fetch_dataset(key):
+    query = urllib.parse.urlencode(
+        {"select": "dataset_key,payload", "dataset_key": "eq." + key}
+    )
+    url = base + "/rest/v1/member_datasets?" + query
+    last_error = None
+    for attempt in range(3):
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                rows = json.load(response)
+            if not isinstance(rows, list):
+                raise SystemExit(
+                    f"Unexpected Supabase response for {key}: expected a list"
+                )
+            return rows[0].get("payload") if rows else None
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", errors="replace")[:500]
+            last_error = f"HTTP {error.code}: {detail}"
+            if error.code not in (500, 502, 503, 504, 520, 522, 524):
+                break
+        except (urllib.error.URLError, TimeoutError) as error:
+            last_error = f"{type(error).__name__}: {error}"
+        if attempt < 2:
+            delay = 10 * (attempt + 1)
+            print(
+                f"Transient Supabase restore error for {key} ({last_error}); "
+                f"retrying in {delay}s (attempt {attempt + 2}/3)."
+            )
+            time.sleep(delay)
+    raise SystemExit(f"Supabase restore failed for {key}: {last_error}")
+
 
 root = pathlib.Path("public/data")
 root.mkdir(parents=True, exist_ok=True)
 restored = []
-for row in rows:
-    key = row.get("dataset_key")
-    if key not in mapping:
+# Ledger first: it is the critical official record for the freeze.
+for key in sorted(mapping, key=lambda k: 0 if k == "prediction-ledger" else 1):
+    payload = fetch_dataset(key)
+    if payload is None:
+        print(f"No Supabase dataset found for {key}; skipping.")
         continue
-    payload = row.get("payload")
     path = root / mapping[key]
     if key == "odds-history":
         if not isinstance(payload, list):
@@ -58,6 +95,7 @@ for row in rows:
             encoding="utf-8",
         )
     restored.append(key)
+    print(f"Restored dataset: {key} ({path.stat().st_size} bytes)")
 
 if restored:
     print("Restored private datasets from Supabase: " + ", ".join(sorted(restored)))
