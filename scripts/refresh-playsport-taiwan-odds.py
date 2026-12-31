@@ -1,4 +1,5 @@
 import asyncio
+# Workflow refresh trigger 2026-12-31 15:00 Asia/Taipei: re-run post-game settlement so the Dec 31 slate ledger settledAt is persisted for all 6 final games (latest success run #1039 was the Dec 30 22:09 freeze; runs #1040-#1044 all failed incl. Publish private datasets, so website list lights may be frontend-graded only). Frozen directions/lines/recommendations must not change; model untouched.
 # Trigger a fresh verified PlaySport Taiwan Sports Lottery odds refresh.
 # 2026-11-30 NBA slate: refresh every scheduled matchup and all available Taiwan Sports Lottery markets.
 # Workflow refresh trigger 2026-12-29 15:00 Asia/Taipei: re-run post-game settlement so the Dec 29 slate ledger settledAt is persisted (last scheduled run 12:24, before Timberwolves @ Nuggets final; list lights were frontend-graded). Also refresh Dec 30 preliminary odds. Frozen directions/lines/recommendations must not change.
