@@ -144,30 +144,32 @@ def parse_blocks(body, espn_games):
 
 
 # Verified PlaySport snapshot captured by the operator from the public
-# PlaySport "gameday=tomorrow" page on 2026-12-30 20:58 Asia/Taipei
-# (2026-12-30T12:58:00+00:00) for the 21:00 freeze, because
+# PlaySport "gameday=tomorrow" page on 2026-12-31 13:01 Asia/Taipei
+# (2026-12-31T05:01:00+00:00) for the 13:00 preliminary update, because
 # GitHub-hosted runners cannot read PlaySport (refresh step exit code 1
-# in runs #1029/#1030; scheduled runs dropped repeatedly on
-# 2026-12-30). Used ONLY when the live page read fails or parses
-# incomplete, only for its exact target date, and only while <24h old.
-# Odds moved materially since the 13:42 capture (e.g. BOS@CHI spread
-# -11.5 -> -12.5, NYK@UTA -4.5 -> -5.5, PHI@PHX +4.5 -> +3.5,
-# HOU@GSW -6.5 -> -7.5 and total 218.5 -> 221.5), so the freeze must
-# use this 20:58 capture, not the stale 13:42 lines. Covers all 6
-# Dec 31 games with all three 運彩盤 markets.
-# Values are the PlaySport 運彩盤 column: (away spread point/price,
+# in scheduled runs #1040/#1041/#1042 on 2026-12-31, which also failed
+# at Publish private datasets). Used ONLY when the live page read fails
+# or parses incomplete, only for its exact target date, and only while
+# <24h old. This 13:01 capture covers 8 of 9 Jan 1 games with all three
+# markets; NYK@PHX was not yet posted on PlaySport at capture time (no
+# odds row), so it stays in the dataset with empty bookmakers and the
+# publish gate must report it missing - the gate threshold is unchanged
+# and no odds are fabricated for it.
+# Values are the PlaySport column: (away spread point/price,
 # home spread point/price, away ML, home ML, total point, over price,
 # under price).
 VERIFIED_SNAPSHOT = {
-    "targetTaiwanDate": "20261231",
-    "capturedAt": "2026-12-30T12:58:00+00:00",
+    "targetTaiwanDate": "20270101",
+    "capturedAt": "2026-12-31T05:01:00+00:00",
     "markets": {
-        "NOP@DET": (9.5, 1.68, -9.5, 1.75, 3.10, 1.18, 220.5, 1.73, 1.70),
-        "WAS@TOR": (8.5, 1.68, -8.5, 1.75, 2.70, 1.25, 220.5, 1.70, 1.73),
-        "BOS@CHI": (-12.5, 1.75, 12.5, 1.68, 1.10, 3.65, 225.5, 1.73, 1.70),
-        "NYK@UTA": (-5.5, 1.72, 5.5, 1.72, 1.35, 2.30, 226.5, 1.73, 1.70),
-        "PHI@PHX": (3.5, 1.75, -3.5, 1.68, 2.00, 1.48, 218.5, 1.70, 1.73),
-        "HOU@GSW": (-7.5, 1.75, 7.5, 1.68, 1.26, 2.60, 221.5, 1.72, 1.72),
+        "SAS@CHA": (-8.5, 1.66, 8.5, 1.76, 1.18, 3.10, 208.5, 1.68, 1.75),
+        "LAC@CLE": (11.5, 1.72, -11.5, 1.72, 3.50, 1.12, 229.5, 1.70, 1.73),
+        "MIL@ATL": (9.5, 1.75, -9.5, 1.68, 3.20, 1.16, 228.5, 1.70, 1.73),
+        "ORL@IND": (2.5, 1.75, -2.5, 1.68, 1.93, 1.53, 217.5, 1.70, 1.73),
+        "DEN@MIN": (-2.5, 1.73, 2.5, 1.70, 1.56, 1.88, 229.5, 1.68, 1.75),
+        "BKN@SAC": (-4.5, 1.73, 4.5, 1.70, 1.43, 2.10, 225.5, 1.73, 1.70),
+        "LAL@NOP": (-11.5, 1.66, 11.5, 1.76, 1.10, 3.65, 226.5, 1.68, 1.75),
+        "MIA@OKC": (2.5, 1.70, -2.5, 1.73, 1.86, 1.58, 229.5, 1.72, 1.72),
     },
 }
 
@@ -181,9 +183,10 @@ def write_verified_snapshot(target_date, target_text, error):
         return False
     espn_games = fetch_espn_games(target_date)
     name_fragments = {
-        "NOP@DET": ("Pelicans", "Pistons"), "WAS@TOR": ("Wizards", "Raptors"),
-        "BOS@CHI": ("Celtics", "Bulls"), "NYK@UTA": ("Knicks", "Jazz"),
-        "PHI@PHX": ("76ers", "Suns"), "HOU@GSW": ("Rockets", "Warriors"),
+        "SAS@CHA": ("Spurs", "Hornets"), "LAC@CLE": ("Clippers", "Cavaliers"),
+        "MIL@ATL": ("Bucks", "Hawks"), "ORL@IND": ("Magic", "Pacers"),
+        "DEN@MIN": ("Nuggets", "Timberwolves"), "BKN@SAC": ("Nets", "Kings"),
+        "LAL@NOP": ("Lakers", "Pelicans"), "MIA@OKC": ("Heat", "Thunder"),
     }
     games, seen_ids = [], set()
     unique_events = {str(e["id"]): e for e in espn_games.values() if e.get("id")}
