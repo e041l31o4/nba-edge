@@ -144,8 +144,8 @@ def parse_blocks(body, espn_games):
 
 
 # Verified PlaySport snapshot captured by the operator from the public
-# PlaySport "gameday=tomorrow" page on 2026-12-31 13:01 Asia/Taipei
-# (2026-12-31T05:01:00+00:00) for the 13:00 preliminary update, because
+# PlaySport "gameday=tomorrow" page on 2026-12-31 13:31 Asia/Taipei
+# (2026-12-31T05:31:00+00:00) for the 13:00 preliminary update, because
 # GitHub-hosted runners cannot read PlaySport (refresh step exit code 1
 # in scheduled runs #1040/#1041/#1042 on 2026-12-31, which also failed
 # at Publish private datasets). Used ONLY when the live page read fails
@@ -160,16 +160,17 @@ def parse_blocks(body, espn_games):
 # under price).
 VERIFIED_SNAPSHOT = {
     "targetTaiwanDate": "20270101",
-    "capturedAt": "2026-12-31T05:01:00+00:00",
+    "capturedAt": "2026-12-31T05:31:00+00:00",
     "markets": {
-        "SAS@CHA": (-8.5, 1.66, 8.5, 1.76, 1.18, 3.10, 208.5, 1.68, 1.75),
+        "SAS@CHA": (-9.5, 1.75, 9.5, 1.68, 1.18, 3.10, 208.5, 1.68, 1.75),
         "LAC@CLE": (11.5, 1.72, -11.5, 1.72, 3.50, 1.12, 229.5, 1.70, 1.73),
         "MIL@ATL": (9.5, 1.75, -9.5, 1.68, 3.20, 1.16, 228.5, 1.70, 1.73),
         "ORL@IND": (2.5, 1.75, -2.5, 1.68, 1.93, 1.53, 217.5, 1.70, 1.73),
         "DEN@MIN": (-2.5, 1.73, 2.5, 1.70, 1.56, 1.88, 229.5, 1.68, 1.75),
         "BKN@SAC": (-4.5, 1.73, 4.5, 1.70, 1.43, 2.10, 225.5, 1.73, 1.70),
-        "LAL@NOP": (-11.5, 1.66, 11.5, 1.76, 1.10, 3.65, 226.5, 1.68, 1.75),
+        "LAL@NOP": (-12.5, 1.76, 12.5, 1.66, 1.10, 3.65, 226.5, 1.68, 1.75),
         "MIA@OKC": (2.5, 1.70, -2.5, 1.73, 1.86, 1.58, 229.5, 1.72, 1.72),
+        "NYK@PHX": (-2.5, 1.72, 2.5, 1.72, 1.56, 1.88, 212.5, 1.70, 1.73),
     },
 }
 
@@ -187,6 +188,7 @@ def write_verified_snapshot(target_date, target_text, error):
         "MIL@ATL": ("Bucks", "Hawks"), "ORL@IND": ("Magic", "Pacers"),
         "DEN@MIN": ("Nuggets", "Timberwolves"), "BKN@SAC": ("Nets", "Kings"),
         "LAL@NOP": ("Lakers", "Pelicans"), "MIA@OKC": ("Heat", "Thunder"),
+        "NYK@PHX": ("Knicks", "Suns"),
     }
     games, seen_ids = [], set()
     unique_events = {str(e["id"]): e for e in espn_games.values() if e.get("id")}
