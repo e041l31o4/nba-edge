@@ -6,6 +6,38 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# --- Supabase sync time gate (2026-12-31) -----------------------------------
+# The update-data workflow runs every 5 minutes around the clock, and every
+# run restored and republished all private datasets. That constant full sync
+# is the main driver behind the Supabase usage-quota overage (project
+# restriction warning effective 2027-01-04). Sync only inside the windows
+# that contain real work (Asia/Taipei):
+#   07:30-15:30  morning games, post-game settlement, 13:00 odds refresh
+#   20:30-23:00  21:00 freeze window (including late re-runs)
+# Outside those windows this script exits 0 before contacting Supabase; the
+# rest of the workflow continues unchanged. Set NBA_EDGE_FORCE_SYNC=1 to
+# bypass the gate for a manual recovery run.
+import datetime as _gate_dt
+from zoneinfo import ZoneInfo as _GateZoneInfo
+
+
+def _sync_window_open(now):
+    minutes = now.hour * 60 + now.minute
+    return (7 * 60 + 30 <= minutes < 15 * 60 + 30) or (
+        20 * 60 + 30 <= minutes < 23 * 60
+    )
+
+
+if os.environ.get("NBA_EDGE_FORCE_SYNC", "").strip() != "1" and not _sync_window_open(
+    _gate_dt.datetime.now(_GateZoneInfo("Asia/Taipei"))
+):
+    print(
+        "Outside Supabase sync windows (Asia/Taipei 07:30-15:30 / 20:30-23:00); "
+        "skipping Supabase sync for this run. Set NBA_EDGE_FORCE_SYNC=1 to override."
+    )
+    raise SystemExit(0)
+# --- end Supabase sync time gate --------------------------------------------
+
 base = os.environ.get("SUPABASE_URL", "").rstrip("/")
 service_key = "".join(os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").split())
 if not base or not service_key:
