@@ -180,6 +180,97 @@ def reassemble_ledger(payload):
     return rebuilt
 
 
+def _parse_timestamp(value):
+    try:
+        parsed = _gate_dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=_gate_dt.timezone.utc)
+    return parsed
+
+
+def checked_in_odds_is_newer(path, payload):
+    """True when the checked-in public/data/odds.json is a verified
+    PlaySport snapshot newer than the Supabase odds payload.
+
+    Root cause (run #1057, 2027-01-01): PlaySport returns HTTP 403 from
+    GitHub runners, so the odds refresh falls back to a fresh, complete,
+    date-matched snapshot already on disk. An operator-pushed snapshot for
+    the 2027-01-02 slate (commit 995ce7b, captured 17:30 Taipei) was in
+    the checkout, but this restore step unconditionally overwrote it with
+    the older Supabase odds (target 20270101) before the refresh step
+    ran, so the fallback found no snapshot for 20270102 and the gate
+    failed. Compare (targetTaiwanDate, updatedAt): keep the checked-in
+    file only when it is a PlaySport snapshot that is strictly newer.
+    Anything ambiguous (missing target date, unparseable timestamps,
+    non-PlaySport source) falls back to the Supabase payload, so normal
+    runs are unchanged."""
+    try:
+        local = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    if not isinstance(local, dict) or not isinstance(payload, dict):
+        return False
+    if "playsport" not in str(local.get("source", "")).lower():
+        return False
+    local_target = str(local.get("targetTaiwanDate", "") or "")
+    remote_target = str(payload.get("targetTaiwanDate", "") or "")
+    if not local_target:
+        return False
+    if local_target != remote_target:
+        return local_target > remote_target
+    local_ts = _parse_timestamp(local.get("updatedAt"))
+    remote_ts = _parse_timestamp(payload.get("updatedAt"))
+    if local_ts is None:
+        return False
+    if remote_ts is None:
+        return True
+    return local_ts > remote_ts
+
+
+def merge_checked_in_history(restored_rows, path):
+    """Union the restored odds-history rows with any checked-in rows.
+
+    Odds history is append-only: an operator-pushed snapshot carries
+    history rows that exist nowhere else yet (they are published only
+    after the gate passes), while Supabase holds the full older history.
+    Overwriting either side would lose rows -- losing the checked-in
+    snapshot rows makes the publish gate fail with missing history, and
+    losing the restored rows would truncate the published history.
+    Dedupe on the exact row content and order by capture time."""
+    if not path.exists():
+        return restored_rows
+    local_rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except Exception:
+            continue
+        if isinstance(row, dict):
+            local_rows.append(row)
+    if not local_rows:
+        return restored_rows
+    seen = set()
+    merged = []
+    for row in list(restored_rows) + local_rows:
+        marker = json.dumps(row, ensure_ascii=False, sort_keys=True)
+        if marker in seen:
+            continue
+        seen.add(marker)
+        merged.append(row)
+    merged.sort(key=lambda r: str(r.get("capturedAt", "")))
+    if len(merged) != len(restored_rows):
+        print(
+            f"Merged checked-in odds-history rows: {len(restored_rows)} restored "
+            f"+ {len(local_rows)} checked-in -> {len(merged)} rows."
+        )
+    return merged
+
+
 root = pathlib.Path("public/data")
 root.mkdir(parents=True, exist_ok=True)
 restored = []
@@ -191,6 +282,18 @@ for key in sorted(mapping, key=lambda k: 0 if k == "prediction-ledger" else 1):
         continue
     if key == "prediction-ledger":
         payload = reassemble_ledger(payload)
+    if key == "odds" and checked_in_odds_is_newer(root / mapping[key], payload):
+        print(
+            "Keeping checked-in PlaySport odds snapshot "
+            f"(target {json.loads((root / mapping[key]).read_text(encoding='utf-8')).get('targetTaiwanDate')}); "
+            "it is newer than the Supabase odds payload."
+        )
+        restored.append(key)
+        continue
+    if key == "odds-history":
+        if not isinstance(payload, list):
+            raise SystemExit("Invalid odds-history payload: expected a list")
+        payload = merge_checked_in_history(payload, root / mapping[key])
     path = root / mapping[key]
     if key == "odds-history":
         if not isinstance(payload, list):
