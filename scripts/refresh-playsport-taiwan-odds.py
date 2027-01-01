@@ -319,3 +319,4 @@ if __name__ == "__main__":
 # 2026-12-14 operator-trigger: recheck the complete next-day PlaySport slate after the stale 18:15 Taipei snapshot; parser behavior unchanged.
 
 # 2027-01-01 operator-trigger: verified PlaySport snapshot for 20270102 captured 17:30 Taipei after runner-side HTTP 403 in run #1055; parser behavior unchanged.
+# 2027-01-01 operator-trigger 2: snapshot rebuilt with ESPN displayName team names so the publish gate matchup keys match; parser behavior unchanged.
