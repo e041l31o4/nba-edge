@@ -28,16 +28,15 @@ def _sync_window_open(now):
     )
 
 
-# One-night recovery exception (2027-01-01): the 2026-12-31 21:00 freeze
-# failed because every Publish private datasets step died on the
-# prediction-ledger upsert while Supabase was overloaded, and the regular
-# gate would keep sync off until 07:30, leaving the 2027-01-01 slate's
-# live settlement unpublished overnight. Keep the gate open until the
-# regular morning window starts so the repaired publish path can be
-# verified and settlements can flow. This exception is date-bound and
-# expires on its own; the regular windows are unchanged.
+# Recovery exception (2027-01-01): the 2026-12-31 21:00 freeze failed
+# because every Publish private datasets step died on the prediction-ledger
+# upsert while Supabase was overloaded. Wang restarted the Supabase project
+# on 2027-01-01 ~16:29 (Asia/Taipei); keep the gate open until 18:00 the
+# same day so the publish path can be verified against the restarted
+# project and the 2027-01-02 slate odds can flow. This exception is
+# date-bound and expires on its own; the regular windows are unchanged.
 _RECOVERY_UNTIL = _gate_dt.datetime(
-    2027, 1, 1, 7, 30, tzinfo=_GateZoneInfo("Asia/Taipei")
+    2027, 1, 1, 18, 0, tzinfo=_GateZoneInfo("Asia/Taipei")
 )
 
 

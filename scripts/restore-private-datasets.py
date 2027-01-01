@@ -28,8 +28,27 @@ def _sync_window_open(now):
     )
 
 
-if os.environ.get("NBA_EDGE_FORCE_SYNC", "").strip() != "1" and not _sync_window_open(
-    _gate_dt.datetime.now(_GateZoneInfo("Asia/Taipei"))
+# Recovery exception (2027-01-01): the 2026-12-31 21:00 freeze failed
+# because every Publish private datasets step died on the prediction-ledger
+# upsert while Supabase was overloaded. Wang restarted the Supabase project
+# on 2027-01-01 ~16:29 (Asia/Taipei); keep the gate open until 18:00 the
+# same day so the publish path can be verified against the restarted
+# project and the 2027-01-02 slate odds can flow. This exception is
+# date-bound and expires on its own; the regular windows are unchanged.
+_RECOVERY_UNTIL = _gate_dt.datetime(
+    2027, 1, 1, 18, 0, tzinfo=_GateZoneInfo("Asia/Taipei")
+)
+
+
+def _recovery_open(now):
+    return now < _RECOVERY_UNTIL
+
+
+_gate_now = _gate_dt.datetime.now(_GateZoneInfo("Asia/Taipei"))
+if (
+    os.environ.get("NBA_EDGE_FORCE_SYNC", "").strip() != "1"
+    and not _sync_window_open(_gate_now)
+    and not _recovery_open(_gate_now)
 ):
     print(
         "Outside Supabase sync windows (Asia/Taipei 07:30-15:30 / 20:30-23:00); "
