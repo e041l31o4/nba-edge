@@ -5,6 +5,7 @@ import pathlib
 import time
 import urllib.error
 import urllib.request
+# Trigger: verify chunked ledger publish after migration 202701010001 applied 2027-01-01 17:17 Asia/Taipei.
 
 # --- Supabase sync time gate (2026-12-31) -----------------------------------
 # The update-data workflow runs every 5 minutes around the clock, and every
