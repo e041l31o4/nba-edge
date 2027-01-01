@@ -28,8 +28,28 @@ def _sync_window_open(now):
     )
 
 
-if os.environ.get("NBA_EDGE_FORCE_SYNC", "").strip() != "1" and not _sync_window_open(
-    _gate_dt.datetime.now(_GateZoneInfo("Asia/Taipei"))
+# One-night recovery exception (2027-01-01): the 2026-12-31 21:00 freeze
+# failed because every Publish private datasets step died on the
+# prediction-ledger upsert while Supabase was overloaded, and the regular
+# gate would keep sync off until 07:30, leaving the 2027-01-01 slate's
+# live settlement unpublished overnight. Keep the gate open until the
+# regular morning window starts so the repaired publish path can be
+# verified and settlements can flow. This exception is date-bound and
+# expires on its own; the regular windows are unchanged.
+_RECOVERY_UNTIL = _gate_dt.datetime(
+    2027, 1, 1, 7, 30, tzinfo=_GateZoneInfo("Asia/Taipei")
+)
+
+
+def _recovery_open(now):
+    return now < _RECOVERY_UNTIL
+
+
+_gate_now = _gate_dt.datetime.now(_GateZoneInfo("Asia/Taipei"))
+if (
+    os.environ.get("NBA_EDGE_FORCE_SYNC", "").strip() != "1"
+    and not _sync_window_open(_gate_now)
+    and not _recovery_open(_gate_now)
 ):
     print(
         "Outside Supabase sync windows (Asia/Taipei 07:30-15:30 / 20:30-23:00); "
@@ -134,28 +154,35 @@ failed = []
 rows.sort(key=lambda r: 0 if r["dataset_key"] == "prediction-ledger" else 1)
 for row in rows:
     body = json.dumps([row], ensure_ascii=False).encode("utf-8")
+    print(f"Publishing dataset: {row['dataset_key']} ({len(body)} bytes)")
     # Large private ledgers can intermittently receive a Cloudflare 520 even
     # when the same idempotent upsert succeeds for smaller datasets. Retry
     # transient gateway/server errors; never retry validation or auth errors.
-    for attempt in range(2):
+    # On 2026-12-31 the ledger upsert failed all day under Supabase overload
+    # with only 2 attempts and a 45s timeout, so a slow-but-alive database
+    # never got the write through. Four attempts with 15s/30s/60s backoff
+    # and a 90s timeout give an overloaded-but-recovering database room to
+    # accept the write.
+    backoff = (15, 30, 60)
+    for attempt in range(4):
         request = urllib.request.Request(url, data=body, method="POST", headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=45) as response:
+            with urllib.request.urlopen(request, timeout=90) as response:
                 if response.status not in (200, 201, 204):
                     raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: HTTP {response.status}")
             break
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace")[:2000]
-            if error.code in (500, 502, 503, 504, 520, 522, 524) and attempt < 1:
-                delay = 20
-                print(f"Transient Supabase HTTP {error.code} for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/2).")
+            if error.code in (500, 502, 503, 504, 520, 522, 524) and attempt < 3:
+                delay = backoff[attempt]
+                print(f"Transient Supabase HTTP {error.code} for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/4).")
                 time.sleep(delay)
                 continue
             failed.append(f"{row['dataset_key']}: HTTP {error.code}: {detail}"); break
         except (urllib.error.URLError, TimeoutError) as error:
-            if attempt < 1:
-                delay = 20
-                print(f"Transient Supabase network error for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/2): {error}")
+            if attempt < 3:
+                delay = backoff[attempt]
+                print(f"Transient Supabase network error for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/4): {error}")
                 time.sleep(delay)
                 continue
             failed.append(f"{row['dataset_key']}: {type(error).__name__}: {error}"); break
