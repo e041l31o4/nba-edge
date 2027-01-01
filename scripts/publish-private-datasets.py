@@ -31,12 +31,13 @@ def _sync_window_open(now):
 # Recovery exception (2027-01-01): the 2026-12-31 21:00 freeze failed
 # because every Publish private datasets step died on the prediction-ledger
 # upsert while Supabase was overloaded. Wang restarted the Supabase project
-# on 2027-01-01 ~16:29 (Asia/Taipei); keep the gate open until 18:00 the
-# same day so the publish path can be verified against the restarted
-# project and the 2027-01-02 slate odds can flow. This exception is
-# date-bound and expires on its own; the regular windows are unchanged.
+# on 2027-01-01 ~16:29 (Asia/Taipei); keep the gate open until the regular
+# 20:30 evening window the same day so the chunked-publish fix can be
+# verified against the restarted project and the 2027-01-02 slate odds
+# can flow. This exception is date-bound and expires on its own; the
+# regular windows are unchanged.
 _RECOVERY_UNTIL = _gate_dt.datetime(
-    2027, 1, 1, 18, 0, tzinfo=_GateZoneInfo("Asia/Taipei")
+    2027, 1, 1, 20, 30, tzinfo=_GateZoneInfo("Asia/Taipei")
 )
 
 
@@ -148,56 +149,271 @@ headers = {
     "Prefer": "resolution=merge-duplicates,return=minimal",
 }
 
-published = []
-failed = []
-rows.sort(key=lambda r: 0 if r["dataset_key"] == "prediction-ledger" else 1)
-for row in rows:
+TRANSIENT_CODES = (500, 502, 503, 504, 520, 522, 524)
+BACKOFF = (15, 30, 60)
+
+
+def upsert_row(row):
+    """Upsert one member_datasets row. Returns None on success, else an
+    error string. Large private datasets can intermittently receive a
+    Cloudflare 520 even when the same idempotent upsert succeeds for
+    smaller datasets. Retry transient gateway/server errors; never retry
+    validation or auth errors. Four attempts with 15s/30s/60s backoff and
+    a 90s timeout give an overloaded-but-recovering database room to
+    accept the write."""
     body = json.dumps([row], ensure_ascii=False).encode("utf-8")
     print(f"Publishing dataset: {row['dataset_key']} ({len(body)} bytes)")
-    # Large private ledgers can intermittently receive a Cloudflare 520 even
-    # when the same idempotent upsert succeeds for smaller datasets. Retry
-    # transient gateway/server errors; never retry validation or auth errors.
-    # On 2026-12-31 the ledger upsert failed all day under Supabase overload
-    # with only 2 attempts and a 45s timeout, so a slow-but-alive database
-    # never got the write through. Four attempts with 15s/30s/60s backoff
-    # and a 90s timeout give an overloaded-but-recovering database room to
-    # accept the write.
-    backoff = (15, 30, 60)
     for attempt in range(4):
         request = urllib.request.Request(url, data=body, method="POST", headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=90) as response:
                 if response.status not in (200, 201, 204):
-                    raise SystemExit(f"Supabase publish failed for {row['dataset_key']}: HTTP {response.status}")
-            break
+                    return f"HTTP {response.status}"
+            print(f"Published dataset: {row['dataset_key']}")
+            return None
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace")[:2000]
-            if error.code in (500, 502, 503, 504, 520, 522, 524) and attempt < 3:
-                delay = backoff[attempt]
+            if error.code in TRANSIENT_CODES and attempt < 3:
+                delay = BACKOFF[attempt]
                 print(f"Transient Supabase HTTP {error.code} for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/4).")
                 time.sleep(delay)
                 continue
-            failed.append(f"{row['dataset_key']}: HTTP {error.code}: {detail}"); break
+            return f"HTTP {error.code}: {detail}"
         except (urllib.error.URLError, TimeoutError) as error:
             if attempt < 3:
-                delay = backoff[attempt]
+                delay = BACKOFF[attempt]
                 print(f"Transient Supabase network error for {row['dataset_key']}; retrying in {delay}s (attempt {attempt + 2}/4): {error}")
                 time.sleep(delay)
                 continue
-            failed.append(f"{row['dataset_key']}: {type(error).__name__}: {error}"); break
+            return f"{type(error).__name__}: {error}"
         except Exception as error:
-            failed.append(f"{row['dataset_key']}: {type(error).__name__}: {error}"); break
-    if any(f.startswith(row["dataset_key"] + ":") for f in failed):
+            return f"{type(error).__name__}: {error}"
+    return "retry budget exhausted"
+
+
+def rest_request(method, query, body=None):
+    """Small helper for the manifest read / stale-chunk cleanup calls.
+    Returns (status, parsed_json_or_text). Never raises on HTTP errors."""
+    req_url = base + "/rest/v1/member_datasets?" + query
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+    req_headers = {
+        "apikey": service_key,
+        "Authorization": "Bearer " + service_key,
+        "Accept": "application/json",
+    }
+    if data is not None:
+        req_headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(req_url, data=data, method=method, headers=req_headers)
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            raw = response.read().decode("utf-8", errors="replace")
+            try:
+                return response.status, json.loads(raw) if raw.strip() else None
+            except json.JSONDecodeError:
+                return response.status, raw
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", errors="replace")[:2000]
+        return error.code, detail
+    except Exception as error:
+        return None, f"{type(error).__name__}: {error}"
+
+
+# --- Chunked prediction-ledger publish (2027-01-01) -------------------------
+# Root cause, verified from the workflow log: the prediction ledger had
+# grown to a single 22.6 MB member_datasets row. Every upsert of that row
+# died with HTTP 520 / read timeouts (4 attempts x 90s exhausted) while
+# smaller datasets published fine, and because the ledger was published
+# first and aborted the step, the 2027-01-02 odds never reached the site.
+#
+# Fix: split the ledger into small per-date chunk rows
+# (prediction-ledger:chunk:<taiwan-date>[:part]) plus a lightweight
+# manifest stored under the original 'prediction-ledger' key holding every
+# other payload field and the ordered chunk key list. Each chunk upsert is
+# ~1 MB, far below whatever made the 22.6 MB row time out. The matching
+# restore script reassembles the chunks into the original payload shape,
+# and supabase/migrations/202701010001_chunked_prediction_ledger.sql makes
+# the member RPCs reassemble chunks server-side. Until that migration is
+# applied, the member_datasets dataset_key CHECK constraint rejects chunk
+# keys (Postgres 23514); when that happens we fall back to the legacy
+# single-row upsert so behaviour is no worse than before, and print a
+# loud warning that the migration is still pending.
+LEDGER_KEY = "prediction-ledger"
+CHUNK_PREFIX = "prediction-ledger:chunk:"
+FCHUNK_PREFIX = "prediction-ledger:fchunk:"
+MAX_CHUNK_BYTES = 1_500_000
+_TAIPEI = _GateZoneInfo("Asia/Taipei")
+
+
+def _record_taiwan_date(record):
+    raw = str(record.get("date", ""))
+    try:
+        parsed = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+        return parsed.astimezone(_TAIPEI).date().isoformat()
+    except ValueError:
+        return raw[:10] or "unknown"
+
+
+def _pack_chunks(items, key_for, payload_for):
+    """Pack items into chunks whose serialized row body stays under
+    MAX_CHUNK_BYTES. key_for(group_label, part_index) -> dataset_key;
+    payload_for(group_items) -> chunk payload dict."""
+    chunks = []
+    current = []
+    current_label = None
+    part = 0
+
+    def flush():
+        nonlocal current, part
+        if not current:
+            return
+        chunks.append((key_for(current_label, part), payload_for(current)))
+        current = []
+        part += 1
+
+    for label, item in items:
+        if label != current_label:
+            flush()
+            current_label = label
+            part = 0
+        candidate = current + [item]
+        body = json.dumps([{"dataset_key": "x", "payload": payload_for(candidate)}], ensure_ascii=False).encode("utf-8")
+        if len(body) > MAX_CHUNK_BYTES and current:
+            flush()
+            current_label = label
+        current = current + [item]
+    flush()
+    return chunks
+
+
+def build_ledger_chunks(payload):
+    """Split a ledger payload into (chunk_rows, manifest_payload)."""
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    manifest = {k: v for k, v in payload.items() if k not in ("records", "footballRecords")}
+
+    record_items = [(_record_taiwan_date(r), r) for r in payload.get("records") or []]
+    record_chunks = _pack_chunks(
+        record_items,
+        lambda label, part: f"{CHUNK_PREFIX}{label}" + (f":{part}" if part else ""),
+        lambda items: {"records": items},
+    )
+    manifest["records"] = []
+    manifest["chunkKeys"] = [key for key, _ in record_chunks]
+    manifest["recordCount"] = len(record_items)
+
+    chunk_rows = [
+        {"dataset_key": key, "payload": chunk_payload, "updated_at": now_iso}
+        for key, chunk_payload in record_chunks
+    ]
+
+    if "footballRecords" in payload:
+        football_items = [("all", r) for r in payload.get("footballRecords") or []]
+        football_chunks = _pack_chunks(
+            football_items,
+            lambda label, part: f"{FCHUNK_PREFIX}{part}",
+            lambda items: {"records": items},
+        )
+        manifest["footballRecords"] = []
+        manifest["footballChunkKeys"] = [key for key, _ in football_chunks]
+        manifest["footballRecordCount"] = len(football_items)
+        chunk_rows += [
+            {"dataset_key": key, "payload": chunk_payload, "updated_at": now_iso}
+            for key, chunk_payload in football_chunks
+        ]
+
+    manifest["ledgerFormat"] = "chunked-v1"
+    manifest["chunkedAt"] = now_iso
+    return chunk_rows, manifest
+
+
+def _is_chunk_key_rejection(error_text):
+    return error_text is not None and (
+        "23514" in error_text or "member_datasets_dataset_key_check" in error_text
+    )
+
+
+def publish_ledger(row):
+    """Publish the prediction ledger in chunks. Returns None on success,
+    else an error string."""
+    payload = row["payload"]
+    if not isinstance(payload, dict) or not isinstance(payload.get("records"), list):
+        return upsert_row(row)
+    chunk_rows, manifest = build_ledger_chunks(payload)
+    if not chunk_rows:
+        return upsert_row(row)
+
+    # Read the previous manifest so chunks that no longer exist (a date
+    # fully removed) can be cleaned up after the new manifest lands.
+    import urllib.parse as _urlparse
+
+    old_chunk_keys = []
+    status, existing = rest_request(
+        "GET", "select=payload&dataset_key=eq." + _urlparse.quote(LEDGER_KEY, safe="")
+    )
+    if status == 200 and isinstance(existing, list) and existing:
+        old_payload = existing[0].get("payload") or {}
+        if isinstance(old_payload, dict) and old_payload.get("ledgerFormat") == "chunked-v1":
+            old_chunk_keys = list(old_payload.get("chunkKeys") or []) + list(
+                old_payload.get("footballChunkKeys") or []
+            )
+
+    for chunk_row in chunk_rows:
+        error = upsert_row(chunk_row)
+        if error is not None:
+            if _is_chunk_key_rejection(error):
+                print(
+                    "WARNING: Supabase rejected chunk dataset keys "
+                    "(migration 202701010001_chunked_prediction_ledger.sql "
+                    "not applied yet). Falling back to the legacy single-row "
+                    "ledger upsert for this run."
+                )
+                return upsert_row(row)
+            return error
+
+    manifest_row = {
+        "dataset_key": LEDGER_KEY,
+        "payload": manifest,
+        "updated_at": row["updated_at"],
+    }
+    error = upsert_row(manifest_row)
+    if error is not None:
+        return error
+
+    new_keys = {r["dataset_key"] for r in chunk_rows}
+    for stale_key in old_chunk_keys:
+        if stale_key not in new_keys:
+            status, detail = rest_request(
+                "DELETE", "dataset_key=eq." + _urlparse.quote(stale_key, safe="")
+            )
+            if status not in (200, 204):
+                print(f"WARNING: could not delete stale ledger chunk {stale_key}: HTTP {status}: {detail}")
+            else:
+                print(f"Deleted stale ledger chunk: {stale_key}")
+    print(
+        f"Published chunked prediction ledger: {len(chunk_rows)} chunks, "
+        f"{manifest.get('recordCount')} records."
+    )
+    return None
+
+
+published = []
+failed = []
+rows.sort(key=lambda r: 0 if r["dataset_key"] == "prediction-ledger" else 1)
+for row in rows:
+    if row["dataset_key"] == "prediction-ledger":
+        error = publish_ledger(row)
+    else:
+        error = upsert_row(row)
+    if error is not None:
+        # Continue with the remaining datasets: one failing dataset (even
+        # the ledger) must not starve the others the way the old
+        # abort-on-ledger-failure ordering starved the odds publish. The
+        # step still exits non-zero below if the ledger itself failed.
+        failed.append(f"{row['dataset_key']}: {error}")
         print(f"WARNING: dataset publish failed, continuing: {failed[-1]}")
-        if row["dataset_key"] == "prediction-ledger":
-            # Ledger is published first; if it cannot get through, Supabase
-            # is unreachable/overloaded. Stop instead of hammering it with
-            # the remaining large datasets for many more minutes.
-            print("Aborting remaining dataset publishes: prediction-ledger failed.")
-            break
         continue
     published.append(row["dataset_key"])
-    print(f"Published dataset: {row['dataset_key']}")
 
 print("Published private datasets: " + ", ".join(published))
 if failed:

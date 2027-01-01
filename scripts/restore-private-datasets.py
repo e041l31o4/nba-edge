@@ -31,12 +31,13 @@ def _sync_window_open(now):
 # Recovery exception (2027-01-01): the 2026-12-31 21:00 freeze failed
 # because every Publish private datasets step died on the prediction-ledger
 # upsert while Supabase was overloaded. Wang restarted the Supabase project
-# on 2027-01-01 ~16:29 (Asia/Taipei); keep the gate open until 18:00 the
-# same day so the publish path can be verified against the restarted
-# project and the 2027-01-02 slate odds can flow. This exception is
-# date-bound and expires on its own; the regular windows are unchanged.
+# on 2027-01-01 ~16:29 (Asia/Taipei); keep the gate open until the regular
+# 20:30 evening window the same day so the chunked-publish fix can be
+# verified against the restarted project and the 2027-01-02 slate odds
+# can flow. This exception is date-bound and expires on its own; the
+# regular windows are unchanged.
 _RECOVERY_UNTIL = _gate_dt.datetime(
-    2027, 1, 1, 18, 0, tzinfo=_GateZoneInfo("Asia/Taipei")
+    2027, 1, 1, 20, 30, tzinfo=_GateZoneInfo("Asia/Taipei")
 )
 
 
@@ -123,6 +124,62 @@ def fetch_dataset(key):
     raise SystemExit(f"Supabase restore failed for {key}: {last_error}")
 
 
+def reassemble_ledger(payload):
+    """Rebuild the original ledger payload from its chunk rows.
+
+    Since 2027-01-01 the publisher splits the (22.6 MB and growing)
+    prediction ledger into per-date chunk rows because the single-row
+    upsert died with HTTP 520 / read timeouts. The 'prediction-ledger'
+    row itself is then only a manifest: every non-records field plus the
+    ordered chunk key lists. Fetch each chunk and concatenate its records
+    so downstream steps keep consuming the exact legacy payload shape.
+    Legacy (pre-chunk) payloads have no ledgerFormat marker and are
+    returned unchanged. A missing chunk is fatal: restoring a partial
+    ledger and later republishing it would silently destroy history."""
+    if not isinstance(payload, dict) or payload.get("ledgerFormat") != "chunked-v1":
+        return payload
+    rebuilt = {
+        k: v
+        for k, v in payload.items()
+        if k
+        not in (
+            "ledgerFormat",
+            "chunkedAt",
+            "chunkKeys",
+            "footballChunkKeys",
+            "recordCount",
+            "footballRecordCount",
+        )
+    }
+
+    def collect(chunk_keys):
+        records = []
+        for chunk_key in chunk_keys or []:
+            chunk = fetch_dataset(chunk_key)
+            if chunk is None:
+                raise SystemExit(
+                    f"Supabase restore failed for prediction-ledger: "
+                    f"chunk row {chunk_key} referenced by the manifest is missing"
+                )
+            if not isinstance(chunk, dict) or not isinstance(chunk.get("records"), list):
+                raise SystemExit(
+                    f"Supabase restore failed for prediction-ledger: "
+                    f"chunk row {chunk_key} has an invalid payload"
+                )
+            records.extend(chunk["records"])
+        return records
+
+    rebuilt["records"] = collect(payload.get("chunkKeys"))
+    if "footballChunkKeys" in payload:
+        rebuilt["footballRecords"] = collect(payload.get("footballChunkKeys"))
+    print(
+        "Reassembled chunked prediction ledger: "
+        f"{len(rebuilt['records'])} records from "
+        f"{len(payload.get('chunkKeys') or [])} chunks."
+    )
+    return rebuilt
+
+
 root = pathlib.Path("public/data")
 root.mkdir(parents=True, exist_ok=True)
 restored = []
@@ -132,6 +189,8 @@ for key in sorted(mapping, key=lambda k: 0 if k == "prediction-ledger" else 1):
     if payload is None:
         print(f"No Supabase dataset found for {key}; skipping.")
         continue
+    if key == "prediction-ledger":
+        payload = reassemble_ledger(payload)
     path = root / mapping[key]
     if key == "odds-history":
         if not isinstance(payload, list):
