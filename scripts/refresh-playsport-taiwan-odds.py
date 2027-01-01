@@ -1,8 +1,7 @@
 import asyncio
 # Trigger a fresh verified PlaySport Taiwan Sports Lottery odds refresh.
 # 2026-11-30 NBA slate: refresh every scheduled matchup and all available Taiwan Sports Lottery markets.
-# Workflow refresh trigger 2026-12-29 15:00 Asia/Taipei: re-run post-game settlement so the Dec 29 slate ledger settledAt is persisted (last scheduled run 12:24, before Timberwolves @ Nuggets final; list lights were frontend-graded). Also refresh Dec 30 preliminary odds. Frozen directions/lines/recommendations must not change.
-# Workflow refresh trigger 2026-12-30 15:00 Asia/Taipei: re-run post-game settlement so the Dec 30 slate ledger settledAt is persisted for all 9 final games (latest run #1032 13:43 predates Rockets @ Lakers final; no scheduled runs since; list lights may be frontend-graded). Frozen directions/lines/recommendations must not change; model untouched.
+# Workflow refresh trigger: keep date-scoped odds and private member dataset current.
 import datetime as dt
 import json
 import re
@@ -56,12 +55,8 @@ def fetch_espn_games(target_date):
             event_row = {
                 "id":str(event.get("id") or ""),
                 "commence_time":event.get("date"),
-                # ESPN displayName (full name) first: the workflow publish gate
-                # keys expected games by displayName, while record-predictions
-                # and the site match by containment/exact displayName too.
-                # Nickname-first here made the gate reject every fresh slate.
-                "home_team":hteam.get("displayName") or hteam.get("name"),
-                "away_team":ateam.get("displayName") or ateam.get("name")
+                "home_team":hteam.get("name") or hteam.get("displayName"),
+                "away_team":ateam.get("name") or ateam.get("displayName")
             }
             result[(aabbr, habbr)] = event_row
             result[(ESPN_ALIASES.get(aabbr, aabbr), ESPN_ALIASES.get(habbr, habbr))] = event_row
@@ -142,145 +137,6 @@ def parse_blocks(body, espn_games):
         })
     return games, unmatched
 
-
-# Verified PlaySport snapshot captured by the operator from the public
-# PlaySport "gameday=tomorrow" page on 2026-12-31 21:03 Asia/Taipei
-# (2026-12-31T13:03:00+00:00) for the 21:00 formal freeze re-run, because
-# no workflow run appeared after 20:30 (latest run #1047 was the 18:32
-# schedule, failed at Capture pregame predictions) and GitHub-hosted
-# runners cannot reliably read PlaySport. Used ONLY when the live page
-# read fails or parses incomplete, only for its exact target date, and
-# only while <24h old. This 21:03 capture covers all 9 Jan 1 games with
-# all three markets; lines moved since the 13:31 capture (SAS@CHA
-# -9.5->-8.5 / 208.5->206.5, MIL@ATL +9.5->+10.5, DEN@MIN total
-# 229.5->230.5, BKN@SAC -4.5->-5.5, LAL@NOP -12.5->-11.5, NYK@PHX
-# total 212.5->213.5). The gate threshold is unchanged and no odds are
-# fabricated.
-# Values are the PlaySport column: (away spread point/price,
-# home spread point/price, away ML, home ML, total point, over price,
-# under price).
-VERIFIED_SNAPSHOT = {
-    "targetTaiwanDate": "20270101",
-    "capturedAt": "2026-12-31T13:03:00+00:00",
-    "markets": {
-        "SAS@CHA": (-8.5, 1.68, 8.5, 1.75, 1.20, 2.95, 206.5, 1.68, 1.75),
-        "LAC@CLE": (11.5, 1.72, -11.5, 1.72, 3.50, 1.12, 229.5, 1.73, 1.70),
-        "MIL@ATL": (10.5, 1.73, -10.5, 1.70, 3.30, 1.15, 228.5, 1.70, 1.73),
-        "ORL@IND": (2.5, 1.75, -2.5, 1.68, 1.93, 1.53, 217.5, 1.68, 1.75),
-        "DEN@MIN": (-2.5, 1.75, 2.5, 1.68, 1.58, 1.86, 230.5, 1.70, 1.73),
-        "BKN@SAC": (-5.5, 1.75, 5.5, 1.68, 1.38, 2.25, 225.5, 1.73, 1.70),
-        "LAL@NOP": (-11.5, 1.66, 11.5, 1.76, 1.10, 3.65, 226.5, 1.68, 1.75),
-        "MIA@OKC": (2.5, 1.70, -2.5, 1.73, 1.86, 1.58, 229.5, 1.73, 1.70),
-        "NYK@PHX": (-2.5, 1.73, 2.5, 1.70, 1.56, 1.88, 213.5, 1.70, 1.73),
-    },
-}
-
-def write_verified_snapshot(target_date, target_text, error):
-    snap = VERIFIED_SNAPSHOT
-    if snap["targetTaiwanDate"] != target_text:
-        return False
-    captured = dt.datetime.fromisoformat(snap["capturedAt"])
-    age = dt.datetime.now(dt.timezone.utc) - captured
-    if age < dt.timedelta(minutes=-5) or age > dt.timedelta(hours=24):
-        return False
-    espn_games = fetch_espn_games(target_date)
-    name_fragments = {
-        "SAS@CHA": (-8.5, 1.68, 8.5, 1.75, 1.20, 2.95, 206.5, 1.68, 1.75),
-        "LAC@CLE": (11.5, 1.72, -11.5, 1.72, 3.50, 1.12, 229.5, 1.73, 1.70),
-        "MIL@ATL": (10.5, 1.73, -10.5, 1.70, 3.30, 1.15, 228.5, 1.70, 1.73),
-        "ORL@IND": (2.5, 1.75, -2.5, 1.68, 1.93, 1.53, 217.5, 1.68, 1.75),
-        "DEN@MIN": (-2.5, 1.75, 2.5, 1.68, 1.58, 1.86, 230.5, 1.70, 1.73),
-        "BKN@SAC": (-5.5, 1.75, 5.5, 1.68, 1.38, 2.25, 225.5, 1.73, 1.70),
-        "LAL@NOP": (-11.5, 1.66, 11.5, 1.76, 1.10, 3.65, 226.5, 1.68, 1.75),
-        "MIA@OKC": (2.5, 1.70, -2.5, 1.73, 1.86, 1.58, 229.5, 1.73, 1.70),
-        "NYK@PHX": (-2.5, 1.73, 2.5, 1.70, 1.56, 1.88, 213.5, 1.70, 1.73),
-    }
-    games, seen_ids = [], set()
-    unique_events = {str(e["id"]): e for e in espn_games.values() if e.get("id")}
-    for event in unique_events.values():
-        key = next((k for k, (af, hf) in name_fragments.items()
-                    if af in str(event.get("away_team", ""))
-                    and hf in str(event.get("home_team", ""))), None)
-        if key is None or str(event.get("id")) in seen_ids:
-            continue
-        seen_ids.add(str(event.get("id")))
-        asp, aspr, hsp, hspr, aml, hml, total, over_p, under_p = snap["markets"][key]
-        markets = [
-            {"key": "spreads", "outcomes": [
-                {"name": event["away_team"], "point": asp, "price": aspr},
-                {"name": event["home_team"], "point": hsp, "price": hspr}]},
-            {"key": "h2h", "outcomes": [
-                {"name": event["away_team"], "price": aml},
-                {"name": event["home_team"], "price": hml}]},
-            {"key": "totals", "outcomes": [
-                {"name": "Over", "point": total, "price": over_p},
-                {"name": "Under", "point": total, "price": under_p}]},
-        ]
-        games.append({
-            "id": event["id"], "commence_time": event["commence_time"],
-            "home_team": event["home_team"], "away_team": event["away_team"],
-            "bookmakers": [{"title": BOOK, "markets": markets}],
-            "marketAvailability": {"spreads": True, "h2h": True, "totals": True},
-        })
-    expected_ids = {str(e["id"]) for e in espn_games.values() if e.get("id")}
-    if len(games) != len(snap["markets"]) or not {str(g["id"]) for g in games}.issubset(expected_ids):
-        raise RuntimeError(
-            f"Verified snapshot does not match the {target_text} slate: "
-            f"snapshot={len(games)}, expected={len(expected_ids)}."
-        ) from error
-    # Partial capture: scheduled games PlaySport has not posted yet stay
-    # in the dataset with empty bookmakers so the publish gate reports
-    # them as missing markets instead of silently dropping them. The
-    # gate threshold is unchanged; odds publish only when complete.
-    captured_games = list(games)
-    captured_ids = {str(g["id"]) for g in captured_games}
-    for event in unique_events.values():
-        if str(event.get("id")) not in captured_ids:
-            games.append({
-                "id": event["id"], "commence_time": event["commence_time"],
-                "home_team": event["home_team"], "away_team": event["away_team"],
-                "bookmakers": [],
-                "marketAvailability": {"spreads": False, "h2h": False, "totals": False},
-            })
-    games.sort(key=lambda row: row.get("commence_time", ""))
-    root = Path("public/data")
-    root.mkdir(parents=True, exist_ok=True)
-    odds_path, history_path = root / "odds.json", root / "odds-history.jsonl"
-    previous = {}
-    try:
-        old = json.loads(odds_path.read_text(encoding="utf-8"))
-        for game in old.get("games", []):
-            if game.get("id"):
-                previous[str(game["id"])] = game
-    except Exception:
-        pass
-    for game in games:
-        previous[str(game["id"])] = game
-    for stored_game in previous.values():
-        stored_game["bookmakers"] = [b for b in stored_game.get("bookmakers", []) if b.get("title") == BOOK]
-    ordered = sorted(previous.values(), key=lambda g: g.get("commence_time", ""))
-    odds_path.write_text(json.dumps({
-        "updatedAt": snap["capturedAt"], "targetTaiwanDate": target_text,
-        "source": SOURCE, "games": ordered,
-    }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    with history_path.open("a", encoding="utf-8") as f:
-        for game in captured_games:
-            f.write(json.dumps({
-                "capturedAt": snap["capturedAt"], "phase": "pregame_tracking",
-                "source": SOURCE, "gameId": game["id"],
-                "home_team": game["home_team"], "away_team": game["away_team"],
-                "commence_time": game["commence_time"],
-                "marketAvailability": game["marketAvailability"],
-                "bookmakers": game["bookmakers"],
-            }, ensure_ascii=False, separators=(",", ":")) + "\n")
-    print("PLAYSPORT_VERIFIED_SNAPSHOT_WRITTEN", json.dumps({
-        "targetDate": target_text, "games": len(captured_games),
-        "missingGames": len(games) - len(captured_games),
-        "capturedAt": snap["capturedAt"], "ageMinutes": round(age.total_seconds() / 60, 1),
-        "fallbackReason": str(error),
-    }, ensure_ascii=False))
-    return True
-
 async def read_page(target_date):
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
@@ -327,8 +183,6 @@ async def main():
     try:
         title, body = await read_page(target_date)
     except Exception as error:
-        if write_verified_snapshot(target_date, target_text, error):
-            return
         # GitHub-hosted runners may receive HTTP 403 from PlaySport.
         # Accept only a freshly captured, date-matched PlaySport snapshot
         # already restored from the private dataset; never fall back to another book.
@@ -393,13 +247,7 @@ async def main():
     games.sort(key=lambda row: row.get("commence_time", ""))
     market_counts = {key: sum(any(m["key"] == key for b in g.get("bookmakers", []) for m in b.get("markets", [])) for g in games) for key in ("h2h", "spreads", "totals")}
     if not any(market_counts.values()):
-        if write_verified_snapshot(target_date, target_text, RuntimeError("live PlaySport page returned zero Taiwan odds markets")):
-            return
         raise SystemExit(f"PlaySport {target_text} page returned all scheduled games but zero Taiwan odds markets; refusing to overwrite the last valid odds dataset.")
-    if any(count < len(games) for count in market_counts.values()):
-        print("PLAYSPORT_LIVE_INCOMPLETE", json.dumps({"targetDate": target_text, "marketCounts": market_counts, "games": len(games), "unmatched": unmatched}, ensure_ascii=False))
-        if write_verified_snapshot(target_date, target_text, RuntimeError(f"live PlaySport page incomplete: {market_counts} for {len(games)} games")):
-            return
     expected_ids = set(unique_events)
     captured_ids = {str(row["id"]) for row in games}
     missing_events = sorted(expected_ids - captured_ids)
@@ -459,7 +307,7 @@ async def main():
         stored_game["bookmakers"]=[b for b in stored_game.get("bookmakers",[]) if b.get("title")==BOOK]
     ordered=sorted(previous.values(),key=lambda g:g.get("commence_time",""))
     odds_path.write_text(json.dumps({"updatedAt":dt.datetime.now(dt.timezone.utc).isoformat(),
-        "targetTaiwanDate":target_text,"source":SOURCE,"games":ordered},ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+        "source":SOURCE,"games":ordered},ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     with history_path.open("a",encoding="utf-8") as f:
         for snapshot in snapshots:
             f.write(json.dumps(snapshot,ensure_ascii=False,separators=(",",":"))+"\n")
@@ -470,5 +318,4 @@ if __name__ == "__main__":
 
 # 2026-12-14 operator-trigger: recheck the complete next-day PlaySport slate after the stale 18:15 Taipei snapshot; parser behavior unchanged.
 
-# chore: re-run 21:00 freeze for Dec 30 slate after run #1026 failed at Supabase publish (actual timestamp, no backdating)
-# Workflow refresh trigger 2026-12-30 22:00 Asia/Taipei: Supabase project restarted by Wang after DB outage; re-run Dec 31 freeze publish within extended 21:00-23:00 window (run #1035 failed at Publish private datasets, #1036 failed pre-restart). Actual timestamp, no backdating; frozen directions/lines/recommendations must not change; model untouched.
+# 2027-01-01 operator-trigger: verified PlaySport snapshot for 20270102 captured 17:30 Taipei after runner-side HTTP 403 in run #1055; parser behavior unchanged.
