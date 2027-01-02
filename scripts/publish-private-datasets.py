@@ -29,16 +29,18 @@ def _sync_window_open(now):
     )
 
 
-# Recovery exception (2027-01-01): the 2026-12-31 21:00 freeze failed
-# because every Publish private datasets step died on the prediction-ledger
-# upsert while Supabase was overloaded. Wang restarted the Supabase project
-# on 2027-01-01 ~16:29 (Asia/Taipei); keep the gate open until the regular
-# 20:30 evening window the same day so the chunked-publish fix can be
-# verified against the restarted project and the 2027-01-02 slate odds
-# can flow. This exception is date-bound and expires on its own; the
+# Recovery exception (2027-01-02): the 2027-01-03 slate's 13:00 update was
+# blocked all afternoon because PlaySport had not opened the UTA@OKC
+# moneyline, and Wang instructed at 17:27 (Asia/Taipei) to publish the other
+# games first via a user-provided snapshot. The manual recovery runs at
+# 16:25 and 17:31 fell in the 15:30-20:30 dead zone: this gate skipped the
+# restore, record-predictions then ran with no ledger in the checkout and
+# died on its 2026-11-24 rollback guard (run #1067). Keep the gate open
+# until 23:00 today so the preliminary update and the regular 21:00 freeze
+# both flow. This exception is date-bound and expires on its own; the
 # regular windows are unchanged.
 _RECOVERY_UNTIL = _gate_dt.datetime(
-    2027, 1, 1, 20, 30, tzinfo=_GateZoneInfo("Asia/Taipei")
+    2027, 1, 2, 23, 0, tzinfo=_GateZoneInfo("Asia/Taipei")
 )
 
 
