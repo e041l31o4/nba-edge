@@ -1,3 +1,4 @@
+// 13:00 preliminary re-run trigger 2027-01-02 13:40 Asia/Taipei: scheduled update-data runs missed since #1063 (09:31); re-execute preliminary refresh for 2027-01-03 slate (actual timestamp, no backdating, V2.5 untouched). PlaySport capture 13:37: 8/10 games complete; UTA@OKC ML and BOS@POR not yet opened by Taiwan Lottery.
 // Freeze re-run trigger 2027-01-01 22:30 Asia/Taipei: verifying/re-executing 21:00 freeze for 2027-01-02 slate within 21:00-23:00 grace window (actual timestamp, no backdating, V2.5 untouched).
 // Freeze re-run trigger 2027-01-01 21:07 Asia/Taipei: 21:00 scheduled run missed (last run #1059 at 20:33); re-executing freeze per owner instruction (actual timestamp, no backdating, V2.5 model untouched).
 // Freeze re-run trigger 2026-12-28 21:13 Asia/Taipei: 21:00 scheduled run missed; re-executing per owner instruction (actual timestamp, no backdating, model untouched).
